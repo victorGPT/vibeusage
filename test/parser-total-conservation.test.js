@@ -5,6 +5,7 @@ const {
   normalizeClaudeUsage,
   normalizeKimiUsage,
   normalizePiUsage,
+  normalizeAntigravityUsage,
   normalizeOpencodeTokens,
   normalizeGeminiTokens,
   normalizeUsage,
@@ -103,6 +104,18 @@ const COMPOSE_CASES = [
       };
     },
     fn: normalizePiUsage,
+  },
+  {
+    name: "normalizeAntigravityUsage",
+    build(rand) {
+      return {
+        input_tokens: randomInt(rand, 10_000),
+        cache_creation_tokens: randomInt(rand, 20_000),
+        cache_read_tokens: randomInt(rand, 500_000),
+        output_tokens: randomInt(rand, 15_000),
+      };
+    },
+    fn: normalizeAntigravityUsage,
   },
   {
     name: "normalizeOpencodeTokens",

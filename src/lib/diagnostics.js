@@ -64,6 +64,7 @@ async function collectTrackerDiagnostics({
   const everyCodeProbe = probeByName.get("every-code");
   const claudeProbe = probeByName.get("claude");
   const geminiProbe = probeByName.get("gemini");
+  const antigravityProbe = probeByName.get("antigravity");
   const opencodeProbe = probeByName.get("opencode");
   const hermesProbe = probeByName.get("hermes");
   const openclawSessionProbe = probeByName.get("openclaw-session");
@@ -98,6 +99,7 @@ async function collectTrackerDiagnostics({
       code_config: redactValue(codeConfigPath, home),
       claude_config: redactValue(integrationContext.claude.settingsPath, home),
       gemini_config: redactValue(integrationContext.gemini.settingsPath, home),
+      antigravity_hooks: redactValue(integrationContext.antigravity.hooksPath, home),
       opencode_config: redactValue(integrationContext.opencode.configDir, home),
       hermes_home: redactValue(integrationContext.hermes.hermesHome, home),
       hermes_plugin_dir: redactValue(integrationContext.hermes.pluginDir, home),
@@ -171,6 +173,8 @@ async function collectTrackerDiagnostics({
       claude_plugin_configured: Boolean(claudeProbe?.configured),
       gemini_hook_status: geminiProbe?.status || "unknown",
       gemini_hook_configured: Boolean(geminiProbe?.configured),
+      antigravity_hook_status: antigravityProbe?.status || "unknown",
+      antigravity_hook_configured: Boolean(antigravityProbe?.configured),
       opencode_plugin_status: opencodeProbe?.status || "unknown",
       opencode_plugin_configured: Boolean(opencodeProbe?.configured),
       hermes_plugin_status: hermesProbe?.status || "unknown",

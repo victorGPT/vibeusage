@@ -50,6 +50,12 @@ const SOURCES = {
       path.join(env.GEMINI_HOME || path.join(home, ".gemini"), "tmp"),
     extraCursorKeys: ["geminiSeen"],
   },
+  antigravity: {
+    sessionRoot: ({ home, env }) =>
+      // eslint-disable-next-line global-require
+      require("./antigravity-config").resolveAntigravityBrainDirs({ home, env }),
+    extraCursorKeys: ["antigravitySeen"],
+  },
   kimi: {
     sessionRoot: ({ home, env }) => [
       path.join(env.KIMI_HOME || path.join(home, ".kimi"), "sessions"),
@@ -73,6 +79,15 @@ const SOURCES = {
   },
 };
 
+const SOURCE_ALIASES = {
+  agy: "antigravity",
+};
+
+function normalizeRebuildSourceId(sourceId) {
+  if (typeof sourceId !== "string") return sourceId;
+  return SOURCE_ALIASES[sourceId] || sourceId;
+}
+
 function listSupportedSources() {
   return Object.keys(SOURCES);
 }
@@ -81,7 +96,8 @@ function scrubSourceCursors({ cursors, sourceId, home, env = process.env }) {
   if (!cursors || typeof cursors !== "object") {
     throw new Error("scrubSourceCursors: cursors must be an object");
   }
-  const config = SOURCES[sourceId];
+  const canonicalId = normalizeRebuildSourceId(sourceId);
+  const config = SOURCES[canonicalId];
   if (!config) {
     throw new Error(
       `scrubSourceCursors: unknown sourceId '${sourceId}'. Supported: ${listSupportedSources().join(", ")}`,
@@ -89,7 +105,7 @@ function scrubSourceCursors({ cursors, sourceId, home, env = process.env }) {
   }
 
   const result = {
-    sourceId,
+    sourceId: canonicalId,
     filesRemoved: 0,
     bucketsRemoved: 0,
     groupsRemoved: 0,
@@ -113,7 +129,7 @@ function scrubSourceCursors({ cursors, sourceId, home, env = process.env }) {
   // 2) cursors.hourly.buckets — strip every bucket keyed for this source so
   // its totals restart at zero before re-aggregation.
   if (cursors.hourly && typeof cursors.hourly === "object") {
-    const bucketPrefix = `${sourceId}|`;
+    const bucketPrefix = `${canonicalId}|`;
     if (cursors.hourly.buckets && typeof cursors.hourly.buckets === "object") {
       for (const key of Object.keys(cursors.hourly.buckets)) {
         if (typeof key === "string" && key.startsWith(bucketPrefix)) {
@@ -147,7 +163,7 @@ function scrubSourceCursors({ cursors, sourceId, home, env = process.env }) {
     for (const key of Object.keys(cursors.projectHourly.buckets)) {
       if (typeof key !== "string") continue;
       const parts = key.split("|");
-      if (parts.length >= 2 && parts[1] === sourceId) {
+      if (parts.length >= 2 && parts[1] === canonicalId) {
         delete cursors.projectHourly.buckets[key];
         result.projectBucketsRemoved += 1;
       }
@@ -170,4 +186,5 @@ function scrubSourceCursors({ cursors, sourceId, home, env = process.env }) {
 module.exports = {
   scrubSourceCursors,
   listSupportedSources,
+  normalizeRebuildSourceId,
 };

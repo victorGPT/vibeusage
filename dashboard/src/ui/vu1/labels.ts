@@ -20,6 +20,8 @@ export function sourceLabel(id: string): string {
     claude: copy("vu1.source.claude"),
     codex: copy("vu1.source.codex"),
     gemini: copy("vu1.source.gemini"),
+    antigravity: copy("vu1.source.antigravity"),
+    agy: copy("vu1.source.antigravity"),
     opencode: copy("vu1.source.opencode"),
     kimi: copy("vu1.source.kimi"),
     hermes: copy("vu1.source.hermes"),

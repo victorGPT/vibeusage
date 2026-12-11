@@ -94,7 +94,13 @@ function runSourceAudit({
   const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   start.setUTCDate(start.getUTCDate() - (days - 1));
   const windowStartIso = start.toISOString();
-  const files = strategy.walkSessions({ root, windowStartIso });
+  const files = strategy.walkSessions({
+    root,
+    windowStartIso,
+    home,
+    env,
+    hasOverride: Boolean(sessionRootOverride),
+  });
   if (!files || files.length === 0) {
     return {
       ok: false,
@@ -393,6 +399,10 @@ function getStrategy(id) {
     case "gemini":
       // eslint-disable-next-line global-require
       return require("./sources/gemini");
+    case "antigravity":
+    case "agy":
+      // eslint-disable-next-line global-require
+      return require("./sources/antigravity");
     case "kimi":
       // eslint-disable-next-line global-require
       return require("./sources/kimi");
@@ -408,7 +418,17 @@ function getStrategy(id) {
 }
 
 function listRegisteredSources() {
-  return ["claude", "opencode", "codex", "every-code", "gemini", "kimi", "hermes", "openclaw"];
+  return [
+    "claude",
+    "opencode",
+    "codex",
+    "every-code",
+    "gemini",
+    "antigravity",
+    "kimi",
+    "hermes",
+    "openclaw",
+  ];
 }
 
 module.exports = {

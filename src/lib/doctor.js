@@ -312,6 +312,7 @@ function buildDiagnosticsChecks(diagnostics) {
     notify.every_code_notify_configured ||
     notify.claude_plugin_configured ||
     notify.gemini_hook_configured ||
+    notify.antigravity_hook_configured ||
     notify.opencode_plugin_configured ||
     notify.openclaw_session_plugin_configured,
   );

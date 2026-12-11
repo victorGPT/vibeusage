@@ -190,7 +190,7 @@ function renderWelcome() {
       DIVIDER,
       "",
       "This tool will:",
-      "  - Analyze your local AI CLI configurations (Codex, Every Code, Claude Code, Gemini, Kimi, Kimi Code, Hermes, OpenCode, OpenClaw)",
+      "  - Analyze your local AI CLI configurations (Codex, Every Code, Claude Code, Gemini, Antigravity, Kimi, Kimi Code, Hermes, OpenCode, OpenClaw)",
       "  - Set up lightweight hooks to track your flow state",
       "  - Link your device to your VibeScore account",
       "",
@@ -486,7 +486,7 @@ try {
   const originalPath =
     source === 'every-code'
       ? codeOriginalPath
-      : source === 'claude' || source === 'opencode' || source === 'gemini' || source === 'kimi'
+      : source === 'claude' || source === 'opencode' || source === 'gemini' || source === 'antigravity' || source === 'kimi'
         ? null
         : codexOriginalPath;
   if (originalPath) {
@@ -499,6 +499,10 @@ try {
     }
   }
 } catch (_) {}
+
+if (source === 'antigravity') {
+  try { process.stdout.write('{"decision":""}\\n'); } catch (_) {}
+}
 
 process.exit(0);
 

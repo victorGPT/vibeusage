@@ -226,6 +226,7 @@ vu1.source.all,vu1,*,SourceSegment,all,"All",,active
 vu1.source.claude,vu1,*,SourceSegment,claude,"Claude",,active
 vu1.source.codex,vu1,*,SourceSegment,codex,"Codex",,active
 vu1.source.gemini,vu1,*,SourceSegment,gemini,"Gemini",,active
+vu1.source.antigravity,vu1,*,SourceSegment,antigravity,"Antigravity",,active
 vu1.source.opencode,vu1,*,SourceSegment,opencode,"OpenCode",,active
 vu1.source.kimi,vu1,*,SourceSegment,kimi,"Kimi",,active
 vu1.source.hermes,vu1,*,SourceSegment,hermes,"Hermes",,active
@@ -306,7 +307,7 @@ vu1.dashboard.device_name,vu1,DashboardPage,Device,name,"@{{handle}}",,active
 vu1.keys.install_copied,vu1,DashboardPage,InstallKey,install_copied,"Install command copied",,active
 vu1.landing.title,vu1,LandingPage,Hero,title,"VIBEUSAGE",,active
 vu1.landing.body,vu1,LandingPage,Hero,body,"Reads token counts from the AI coding CLIs on your machine, prices them by model, and ranks totals across users. Only half-hour token totals are uploaded. Conversation content stays on your machine.",,active
-vu1.landing.clis,vu1,*,ClientList,clis,"Claude Code,Codex,Gemini,OpenCode,Kimi,Hermes,OpenClaw",,active
+vu1.landing.clis,vu1,*,ClientList,clis,"Claude Code,Codex,Gemini,Antigravity,OpenCode,Kimi,Hermes,OpenClaw",,active
 vu1.landing.clis_aria,vu1,*,ClientList,clis_aria,"Supported CLIs",,active
 vu1.landing.sign_in,vu1,LandingPage,Hero,sign_in,"Sign in",,active
 vu1.landing.leaderboard,vu1,LandingPage,Hero,leaderboard,"Leaderboard",,active

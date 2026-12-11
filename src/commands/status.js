@@ -81,6 +81,7 @@ async function cmdStatus(argv = []) {
   const everyCodeProbe = probeByName.get("every-code");
   const claudeProbe = probeByName.get("claude");
   const geminiProbe = probeByName.get("gemini");
+  const antigravityProbe = probeByName.get("antigravity");
   const opencodeProbe = probeByName.get("opencode");
   const hermesProbe = probeByName.get("hermes");
   const openclawSessionProbe = probeByName.get("openclaw-session");
@@ -123,6 +124,7 @@ async function cmdStatus(argv = []) {
       `- Every Code notify: ${renderIntegrationStatus(descriptors.get("every-code"), everyCodeProbe)}`,
       `- Claude plugin: ${renderIntegrationStatus(descriptors.get("claude"), claudeProbe)}`,
       `- Gemini hooks: ${renderIntegrationStatus(descriptors.get("gemini"), geminiProbe)}`,
+      `- Antigravity hooks: ${renderIntegrationStatus(descriptors.get("antigravity"), antigravityProbe)}`,
       `- Opencode plugin: ${renderIntegrationStatus(descriptors.get("opencode"), opencodeProbe)}`,
       `- Hermes plugin: ${renderIntegrationStatus(descriptors.get("hermes"), hermesProbe)}`,
       `- Hermes ledger: ${hermesLedgerPresent ? "present" : "missing"}`,

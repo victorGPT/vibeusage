@@ -8,6 +8,13 @@ const {
   buildGeminiHookCommand,
 } = require("../gemini-config");
 const {
+  resolveAntigravityAppDirs,
+  resolveAntigravityBrainDirs,
+  resolveAntigravityConfigDir,
+  resolveAntigravityHooksPath,
+  buildAntigravityHookCommand,
+} = require("../antigravity-config");
+const {
   resolveKimiConfigDir,
   resolveKimiCodeConfigDir,
   resolveKimiConfigPath,
@@ -31,6 +38,9 @@ async function createIntegrationContext({
   const codeHome = env.CODE_HOME || path.join(home, ".code");
   const claudeDir = path.join(home, ".claude");
   const geminiConfigDir = resolveGeminiConfigDir({ home, env });
+  const antigravityConfigDir = resolveAntigravityConfigDir({ home, env });
+  const antigravityAppDirs = resolveAntigravityAppDirs({ home, env });
+  const antigravityBrainDirs = resolveAntigravityBrainDirs({ home, env });
   const kimiConfigDir = resolveKimiConfigDir({ home, env });
   const kimiCodeConfigDir = resolveKimiCodeConfigDir({ home, env });
   const opencodeConfigDir = resolveOpencodeConfigDir({ home, env });
@@ -62,6 +72,13 @@ async function createIntegrationContext({
       configDir: geminiConfigDir,
       settingsPath: resolveGeminiSettingsPath({ configDir: geminiConfigDir }),
       hookCommand: buildGeminiHookCommand(resolvedNotifyPath),
+    },
+    antigravity: {
+      appDirs: antigravityAppDirs,
+      brainDirs: antigravityBrainDirs,
+      configDir: antigravityConfigDir,
+      hooksPath: resolveAntigravityHooksPath({ configDir: antigravityConfigDir }),
+      hookCommand: buildAntigravityHookCommand(resolvedNotifyPath),
     },
     kimi: {
       configDir: kimiConfigDir,

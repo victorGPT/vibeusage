@@ -44,11 +44,21 @@ test("doctor --audit-tokens --source all --json lists every registered source", 
     assert.equal(res.status, 0, `expected exit 0, got ${res.status}. stderr=${res.stderr}`);
     const payload = JSON.parse(res.stdout);
     assert.equal(payload.ok, true);
-    assert.equal(payload.sources.length, 8);
+    assert.equal(payload.sources.length, 9);
     const ids = payload.sources.map((s) => s.source).sort();
     assert.deepEqual(
       ids,
-      ["claude", "codex", "every-code", "gemini", "hermes", "kimi", "openclaw", "opencode"],
+      [
+        "antigravity",
+        "claude",
+        "codex",
+        "every-code",
+        "gemini",
+        "hermes",
+        "kimi",
+        "openclaw",
+        "opencode",
+      ],
     );
     for (const entry of payload.sources) {
       assert.equal(entry.ok, false);
@@ -85,7 +95,17 @@ test("doctor --audit-tokens --source all human output renders a table with statu
     const stdout = res.stdout;
     assert.match(stdout, /Token audit across all registered sources/);
     assert.match(stdout, /no local sessions/);
-    for (const id of ["claude", "opencode", "codex", "every-code", "gemini", "kimi", "hermes", "openclaw"]) {
+    for (const id of [
+      "claude",
+      "opencode",
+      "codex",
+      "every-code",
+      "gemini",
+      "antigravity",
+      "kimi",
+      "hermes",
+      "openclaw",
+    ]) {
       assert.ok(stdout.includes(id), `expected stdout to mention source "${id}"`);
     }
     assert.match(stdout, /All sources within threshold/);

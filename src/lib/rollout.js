@@ -3,6 +3,8 @@ const fssync = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const readline = require("node:readline");
+const { spawnSync } = require("node:child_process");
+const { fileURLToPath } = require("node:url");
 
 const { ensureDir } = require("./fs");
 const { readOpencodeSqliteRows } = require("./opencode-sqlite");
@@ -117,6 +119,35 @@ async function listPiSessionFiles(sessionsDir) {
   return out;
 }
 
+// Antigravity (`agy` CLI / Antigravity 2.0 / Antigravity IDE):
+//   <appDataDir>/brain/<conversationId>/.system_generated/logs/transcript.jsonl
+async function listAntigravityTranscriptFiles(brainDirs) {
+  const roots = Array.isArray(brainDirs) ? brainDirs : [brainDirs];
+  const seen = new Set();
+  const out = [];
+  for (const brainDir of roots) {
+    if (typeof brainDir !== "string" || !brainDir) continue;
+    for (const conv of await safeReadDir(brainDir)) {
+      if (!conv.isDirectory()) continue;
+      const transcriptPath = path.join(
+        brainDir,
+        conv.name,
+        ".system_generated",
+        "logs",
+        "transcript.jsonl",
+      );
+      const st = await fs.stat(transcriptPath).catch(() => null);
+      if (!st || !st.isFile()) continue;
+      const resolved = path.resolve(transcriptPath);
+      if (seen.has(resolved)) continue;
+      seen.add(resolved);
+      out.push(transcriptPath);
+    }
+  }
+  out.sort((a, b) => a.localeCompare(b));
+  return out;
+}
+
 async function listOpencodeMessageFiles(storageDir) {
   const out = [];
   const messageDir = path.join(storageDir, "message");
@@ -167,7 +198,8 @@ async function parseRolloutIncremental({
     const key = filePath;
     const prev = cursors.files[key] || null;
     const inode = st.ino || 0;
-    const startOffset = prev && prev.inode === inode ? prev.offset || 0 : 0;
+    const startOffset =
+      prev && prev.inode === inode && (prev.offset || 0) <= st.size ? prev.offset || 0 : 0;
     const lastTotal = prev && prev.inode === inode ? prev.lastTotal || null : null;
     const lastModel = prev && prev.inode === inode ? prev.lastModel || null : null;
 
@@ -281,7 +313,8 @@ async function parseClaudeIncremental({
     const key = filePath;
     const prev = cursors.files[key] || null;
     const inode = st.ino || 0;
-    const startOffset = prev && prev.inode === inode ? prev.offset || 0 : 0;
+    const startOffset =
+      prev && prev.inode === inode && (prev.offset || 0) <= st.size ? prev.offset || 0 : 0;
     const priorSeenIds =
       prev && prev.inode === inode && Array.isArray(prev.seenIds) ? prev.seenIds : [];
 
@@ -510,6 +543,51 @@ async function parsePiIncremental(opts) {
   return result;
 }
 
+const ANTIGRAVITY_SEEN_LIMIT = 10000;
+
+function hydrateAntigravitySeen(raw) {
+  if (Array.isArray(raw)) {
+    return new Set(raw.filter((v) => typeof v === "string" && v.length > 0));
+  }
+  if (raw && typeof raw === "object") {
+    const migrated = [];
+    for (const [cid, ids] of Object.entries(raw)) {
+      if (!Array.isArray(ids)) continue;
+      for (const id of ids) {
+        migrated.push(`${cid}:${id}`);
+      }
+    }
+    return new Set(migrated);
+  }
+  return new Set();
+}
+
+async function parseAntigravityIncremental(opts, { seenLimit = ANTIGRAVITY_SEEN_LIMIT } = {}) {
+  const cursors = opts.cursors;
+  const seen = hydrateAntigravitySeen(cursors.antigravitySeen);
+
+  const projectEnabled =
+    typeof opts.projectQueuePath === "string" && opts.projectQueuePath.length > 0;
+  const workspaceMap = projectEnabled
+    ? loadAntigravityWorkspaceMap(opts.sessionFiles)
+    : null;
+
+  const result = await parseJsonlFilesIncremental({
+    ...opts,
+    defaultSourceId: "antigravity",
+    parseFile: (args) => parseAntigravityFile({ ...args, seen }),
+    projectStartDir: async (filePath) => {
+      if (!workspaceMap) return null;
+      const cid = extractAntigravityConversationId(filePath);
+      return workspaceMap.get(cid) || null;
+    },
+  });
+
+  const cap = Number.isInteger(seenLimit) && seenLimit > 0 ? seenLimit : ANTIGRAVITY_SEEN_LIMIT;
+  cursors.antigravitySeen = [...seen].slice(-cap);
+  return result;
+}
+
 // Shared offset/inode cursor loop for append-only JSONL session logs (Kimi, Pi).
 async function parseJsonlFilesIncremental({
   sessionFiles,
@@ -557,7 +635,8 @@ async function parseJsonlFilesIncremental({
     const key = filePath;
     const prev = cursors.files[key] || null;
     const inode = st.ino || 0;
-    const startOffset = prev && prev.inode === inode ? prev.offset || 0 : 0;
+    const startOffset =
+      prev && prev.inode === inode && (prev.offset || 0) <= st.size ? prev.offset || 0 : 0;
 
     const projectContext = projectEnabled
       ? await resolveProjectContextForPath({
@@ -1177,6 +1256,205 @@ function resolvePiAgentDir({ home = os.homedir(), env = process.env } = {}) {
   if (raw === "~") return home;
   if (raw.startsWith("~/")) return path.join(home, raw.slice(2));
   return raw;
+}
+
+// Antigravity compact transcripts:
+//   <appDataDir>/brain/<conversationId>/.system_generated/logs/transcript.jsonl
+// MODEL PLANNER_RESPONSE lines carry model + disjoint input_tokens / cache_read_tokens / output_tokens
+// (where output_tokens already includes thinking + response output tokens).
+// SYSTEM CHECKPOINT lines carry summarization tokens without a model field and inherit the
+// conversation's most recent model via `lastModel` persisted on the file cursor.
+function isCountableAntigravityStep(obj) {
+  if (!obj || typeof obj !== "object") return false;
+  if (obj.source === "MODEL" && obj.type === "PLANNER_RESPONSE") return true;
+  if (obj.source === "SYSTEM" && obj.type === "CHECKPOINT") return true;
+  return false;
+}
+
+async function parseAntigravityFile({
+  filePath,
+  startOffset,
+  prevCursor,
+  seen,
+  hourlyState,
+  touchedBuckets,
+  source,
+  projectState,
+  projectTouchedBuckets,
+  projectRef,
+  projectKey,
+}) {
+  const st = await fs.stat(filePath).catch(() => null);
+  if (!st || !st.isFile()) return { endOffset: startOffset, eventsAggregated: 0 };
+  if (startOffset >= st.size) return { endOffset: st.size, eventsAggregated: 0 };
+
+  const fh = await fs.open(filePath, "r");
+  let buf;
+  try {
+    buf = Buffer.alloc(st.size - startOffset);
+    await fh.read(buf, 0, buf.length, startOffset);
+  } finally {
+    await fh.close();
+  }
+  // Only consume complete lines so a step Antigravity is still flushing is read next sync.
+  const lastNewline = buf.lastIndexOf(0x0a);
+  if (lastNewline === -1) return { endOffset: startOffset, eventsAggregated: 0 };
+  const endOffset = startOffset + lastNewline + 1;
+
+  const convId = extractAntigravityConversationId(filePath);
+  let eventsAggregated = 0;
+  let lastModel = typeof prevCursor?.lastModel === "string" ? prevCursor.lastModel : null;
+
+  const lines = buf.toString("utf8", 0, lastNewline).split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line || (!line.includes("_tokens") && !line.includes('"model"'))) continue;
+    let obj;
+    try {
+      obj = JSON.parse(line);
+    } catch (_e) {
+      continue;
+    }
+    if (!obj || typeof obj !== "object") continue;
+
+    const rawModel = typeof obj.model === "string" ? obj.model.trim() : "";
+    if (rawModel) lastModel = rawModel;
+
+    if (!isCountableAntigravityStep(obj)) continue;
+
+    if (
+      obj.input_tokens == null &&
+      obj.cache_read_tokens == null &&
+      obj.cached_input_tokens == null &&
+      obj.cache_creation_tokens == null &&
+      obj.cache_write_tokens == null &&
+      obj.output_tokens == null
+    ) {
+      continue;
+    }
+
+    const tsIso = typeof obj.created_at === "string"
+      ? obj.created_at
+      : typeof obj.timestamp === "string"
+        ? obj.timestamp
+        : null;
+    if (!tsIso) continue;
+
+    const delta = normalizeAntigravityUsage(obj);
+    if (!delta || isAllZeroUsage(delta)) continue;
+
+    const bucketStart = toUtcHalfHourStart(tsIso);
+    if (!bucketStart) continue;
+
+    const stepPart = Number.isInteger(obj.step_index)
+      ? obj.step_index
+      : typeof obj.request_id === "string" && obj.request_id
+        ? obj.request_id
+        : typeof obj.id === "string" && obj.id
+          ? obj.id
+          : `${tsIso}|${startOffset}:${i}`;
+    const dedupeKey = `${convId}:${stepPart}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+
+    const model = normalizeModelInput(rawModel || lastModel) || DEFAULT_MODEL;
+    const bucket = getHourlyBucket(hourlyState, source, model, bucketStart);
+    addTotals(bucket.totals, delta);
+    touchedBuckets.add(bucketKey(source, model, bucketStart));
+    if (projectKey && projectState && projectTouchedBuckets) {
+      const projectBucket = getProjectBucket(
+        projectState,
+        projectKey,
+        source,
+        bucketStart,
+        projectRef,
+      );
+      addTotals(projectBucket.totals, delta);
+      projectTouchedBuckets.add(projectBucketKey(projectKey, source, bucketStart));
+    }
+    eventsAggregated += 1;
+  }
+
+  return { endOffset, eventsAggregated, cursorExtra: lastModel ? { lastModel } : null };
+}
+
+function extractAntigravityConversationId(filePath) {
+  if (typeof filePath !== "string" || !filePath) return "unknown";
+  // Expected: .../<brainDir>/<conversationId>/.system_generated/logs/transcript.jsonl
+  const logsDir = path.dirname(filePath);
+  const sysDir = path.dirname(logsDir);
+  if (path.basename(logsDir) === "logs" && path.basename(sysDir) === ".system_generated") {
+    const convDir = path.dirname(sysDir);
+    const base = path.basename(convDir);
+    if (base) return base;
+  }
+  return filePath;
+}
+
+function loadAntigravityWorkspaceMap(sessionFiles) {
+  const map = new Map();
+  const files = Array.isArray(sessionFiles) ? sessionFiles : [];
+  const dbPaths = new Set();
+  for (const entry of files) {
+    const fp = typeof entry === "string" ? entry : entry?.path;
+    if (!fp) continue;
+    const logsDir = path.dirname(fp);
+    const sysDir = path.dirname(logsDir);
+    if (path.basename(sysDir) !== ".system_generated") continue;
+    const brainDir = path.dirname(path.dirname(sysDir));
+    const appDir = path.dirname(brainDir);
+    const dbPath = path.join(appDir, "conversation_summaries.db");
+    dbPaths.add(dbPath);
+  }
+  for (const dbPath of dbPaths) {
+    if (!fssync.existsSync(dbPath)) continue;
+    try {
+      const res = spawnSync(
+        "sqlite3",
+        [
+          "-json",
+          dbPath,
+          "SELECT conversation_id, workspace_uris FROM conversation_summaries WHERE workspace_uris != '' AND workspace_uris != '[]';",
+        ],
+        { encoding: "utf8", timeout: 3000 },
+      );
+      if (res.status !== 0 || !res.stdout) continue;
+      const rows = JSON.parse(res.stdout);
+      if (!Array.isArray(rows)) continue;
+      for (const row of rows) {
+        const cid = typeof row?.conversation_id === "string" ? row.conversation_id : "";
+        if (!cid || map.has(cid)) continue;
+        const dir = parseFirstWorkspaceUri(row?.workspace_uris);
+        if (dir) map.set(cid, dir);
+      }
+    } catch (_e) {
+      // Optional enrichment: missing sqlite3 or locked DB must never fail sync.
+    }
+  }
+  return map;
+}
+
+function parseFirstWorkspaceUri(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  let uris = null;
+  try {
+    uris = JSON.parse(raw);
+  } catch (_e) {
+    return null;
+  }
+  if (!Array.isArray(uris)) return null;
+  for (const uri of uris) {
+    if (typeof uri !== "string" || !uri) continue;
+    if (uri.startsWith("file://")) {
+      try {
+        return fileURLToPath(uri);
+      } catch (_e) {
+        continue;
+      }
+    }
+    if (path.isAbsolute(uri)) return uri;
+  }
+  return null;
 }
 
 function isGeminiSessionName(name) {
@@ -2504,6 +2782,27 @@ function normalizePiUsage(usage) {
   };
 }
 
+// Antigravity transcript usage: `input_tokens` is non-cached input; `cache_read_tokens` is
+// cache-hit input; `output_tokens` already sums thinking + response tokens in upstream gen_metadata.
+function normalizeAntigravityUsage(usage) {
+  if (!usage || typeof usage !== "object") return null;
+  const inputOther = toNonNegativeInt(usage.input_tokens);
+  const cacheCreation = toNonNegativeInt(
+    usage.cache_creation_tokens ?? usage.cache_write_tokens,
+  );
+  const cacheRead = toNonNegativeInt(usage.cache_read_tokens ?? usage.cached_input_tokens);
+  const output = toNonNegativeInt(usage.output_tokens);
+  const inputTokens = inputOther + cacheCreation;
+  const total = inputTokens + cacheRead + output;
+  return {
+    input_tokens: inputTokens,
+    cached_input_tokens: cacheRead,
+    output_tokens: output,
+    reasoning_output_tokens: 0,
+    total_tokens: total,
+  };
+}
+
 function kimiTimestampToIso(value) {
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0) return null;
@@ -2767,12 +3066,17 @@ module.exports = {
   listKimiCodeSessionFiles,
   listPiSessionFiles,
   resolvePiAgentDir,
+  listAntigravityTranscriptFiles,
+  extractAntigravityConversationId,
+  isCountableAntigravityStep,
+  ANTIGRAVITY_SEEN_LIMIT,
   listOpencodeMessageFiles,
   parseRolloutIncremental,
   parseClaudeIncremental,
   parseGeminiIncremental,
   parseKimiIncremental,
   parsePiIncremental,
+  parseAntigravityIncremental,
   parseOpencodeIncremental,
   normalizeHourlyState,
   getHourlyBucket,
@@ -2789,5 +3093,6 @@ module.exports = {
   normalizeGeminiTokens,
   normalizeKimiUsage,
   normalizePiUsage,
+  normalizeAntigravityUsage,
   normalizeOpencodeTokens,
 };
