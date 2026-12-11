@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-11
+
+### Added
+
+- **Google Antigravity support (`source=antigravity`, CLI `agy` / Antigravity 2.0 / Antigravity IDE).** `vibeusage sync` now discovers compact transcripts across `~/.gemini/antigravity{,-cli,-ide}/brain/<conversationId>/.system_generated/logs/transcript.jsonl` (overridable via `ANTIGRAVITY_CLI_HOME`/`AGY_HOME`, `ANTIGRAVITY_HOME`, `ANTIGRAVITY_IDE_HOME`) and aggregates disjoint `input_tokens`, `cache_read_tokens`, and `output_tokens` on `MODEL` `PLANNER_RESPONSE` and `SYSTEM` `CHECKPOINT` summarization steps (attributing model-less checkpoints to the conversation's `lastModel`). Steps are deduped via a bounded 10k sliding window in `cursors.antigravitySeen`, public-repo project attribution optionally resolves `workspace_uris` from `conversation_summaries.db`, and `vibeusage init` / `uninstall` manages a `Stop` hook in `~/.gemini/config/hooks.json` with valid protojson `{"decision":""}` stdout. Supports `sync --rebuild antigravity` (and `--rebuild agy`) plus `doctor --audit-tokens --source antigravity` (and `--source agy`). (#253)
+- **Kimi Code CLI support (`source=kimi`).** `vibeusage sync` now parses `usage.record` events from `${KIMI_CODE_HOME:-~/.kimi-code}/sessions/*/*/agents/*/wire.jsonl` (skipping `step.end` loop echoes and fork-copied history prior to `{type:"forked"}` markers) while preserving legacy `~/.kimi` support, and `vibeusage init` installs managed hooks into `~/.kimi-code/config.toml`. (#249)
+- **Dashboard VU-1 hardware redesign.** Rebuilt Dashboard, Leaderboard, and Landing on the SPEC-01 hardware kit with first-party InsForge auth refresh proxy and hover/tap usage bar readouts. (#223–#242)
+
+### Fixed
+
+- **OpenCode v1/v2 SQLite accounting and plugin loading.** Count `opencode.db` v1 rows lacking `id`/`sessionID` in JSON data, read OpenCode v2 `session_message` usage rows, and load/trigger the plugin and audit strategy on OpenCode v2 databases. (#245, #250, #251)
+- **Gemini `.jsonl` sessions and per-call usage.** Support Gemini CLI `>= 0.65` `.jsonl` replay records (`$rewindTo`, `$patch`, `$set.messages`) and deduplicate per-call message IDs across sessions. (#248)
+- **Claude Code advisor iterations and thinking tokens.** Include advisor iteration usage and thinking output tokens in Claude session parsing. (#246)
+- **OpenClaw session plugin hook permissions.** Grant the OpenClaw session plugin conversation hook access so sanitized usage events emit reliably. (#247)
+- **Idempotent `init` notify wrapping.** Preserve wrapped `vibeusage` notify handlers across repeated `vibeusage init` runs instead of nesting or dropping user hooks. (#244)
+
 ## [0.7.1] - 2026-11-12
 
 ### Fixed
