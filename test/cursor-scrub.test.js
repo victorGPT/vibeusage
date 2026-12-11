@@ -178,6 +178,51 @@ test("listSupportedSources returns the registered set", async () => {
   const ids = listSupportedSources();
   assert.ok(ids.includes("claude"));
   assert.ok(ids.includes("codex"));
+  assert.ok(ids.includes("antigravity"));
   assert.ok(ids.includes("opencode"));
   assert.ok(ids.includes("hermes"));
+});
+
+test("scrubSourceCursors clears antigravity surfaces and accepts agy alias", async () => {
+  const cursors = makeCursors();
+  const cliTranscript = path.join(
+    HOME,
+    ".gemini",
+    "antigravity-cli",
+    "brain",
+    "c1",
+    ".system_generated",
+    "logs",
+    "transcript.jsonl",
+  );
+  const appTranscript = path.join(
+    HOME,
+    ".gemini",
+    "antigravity",
+    "brain",
+    "c2",
+    ".system_generated",
+    "logs",
+    "transcript.jsonl",
+  );
+  cursors.files[cliTranscript] = { offset: 120 };
+  cursors.files[appTranscript] = { offset: 240 };
+  cursors.hourly.buckets["antigravity|gemini-4-neon-xhigh|2026-12-11T09:00:00.000Z"] = {
+    totals: { total_tokens: 999 },
+  };
+  cursors.hourly.groupQueued["antigravity|2026-12-11T09:00:00.000Z"] = "g1";
+  cursors.projectHourly.buckets["victorgpt/vibeusage|antigravity|2026-12-11T09:00:00.000Z"] = {
+    totals: { total_tokens: 888 },
+  };
+  cursors.antigravitySeen = { c1: [1, 3], c2: [1] };
+
+  const result = scrubSourceCursors({ cursors, sourceId: "agy", home: HOME, env: ENV });
+  assert.equal(result.sourceId, "antigravity");
+  assert.equal(result.filesRemoved, 2);
+  assert.equal(result.bucketsRemoved, 1);
+  assert.equal(result.groupsRemoved, 1);
+  assert.equal(result.projectBucketsRemoved, 1);
+  assert.deepEqual(result.extraCursorsCleared, ["antigravitySeen"]);
+  assert.equal(cursors.antigravitySeen, undefined);
+  assert.ok(cursors.files[path.join(HOME, ".gemini", "tmp", "g1.jsonl")], "gemini tmp untouched");
 });

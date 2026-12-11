@@ -703,7 +703,7 @@
         "in": "query",
         "schema": {
           "type": "string",
-          "examples": ["codex", "claude", "opencode", "gemini", "kimi", "hermes", "openclaw"]
+          "examples": ["codex", "claude", "opencode", "gemini", "antigravity", "kimi", "hermes", "openclaw"]
         }
       },
       "Model": {

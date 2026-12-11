@@ -3,6 +3,7 @@ const codex = require("./codex");
 const everyCode = require("./every-code");
 const claude = require("./claude");
 const gemini = require("./gemini");
+const antigravity = require("./antigravity");
 const kimi = require("./kimi");
 const opencode = require("./opencode");
 const hermes = require("./hermes");
@@ -13,6 +14,7 @@ const INTEGRATIONS = [
   everyCode,
   claude,
   gemini,
+  antigravity,
   kimi,
   kimi.kimiCode,
   opencode,

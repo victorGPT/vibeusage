@@ -5,10 +5,12 @@ const cp = require("node:child_process");
 
 const { ensureDir, readJson, writeJson, openLock } = require("../lib/fs");
 const { scrubSourceCursors, listSupportedSources } = require("../lib/cursor-scrub");
+const { resolveAntigravityBrainDirs } = require("../lib/antigravity-config");
 const {
   listRolloutFiles,
   listClaudeProjectFiles,
   listGeminiSessionFiles,
+  listAntigravityTranscriptFiles,
   listKimiSessionFiles,
   listKimiCodeSessionFiles,
   listPiSessionFiles,
@@ -16,6 +18,7 @@ const {
   parseRolloutIncremental,
   parseClaudeIncremental,
   parseGeminiIncremental,
+  parseAntigravityIncremental,
   parseKimiIncremental,
   parsePiIncremental,
   parseOpencodeIncremental,
@@ -102,6 +105,7 @@ async function cmdSync(argv) {
     const claudeProjectsDir = path.join(home, ".claude", "projects");
     const geminiHome = process.env.GEMINI_HOME || path.join(home, ".gemini");
     const geminiTmpDir = path.join(geminiHome, "tmp");
+    const antigravityBrainDirs = resolveAntigravityBrainDirs({ home, env: process.env });
     const kimiHome = process.env.KIMI_HOME || path.join(home, ".kimi");
     const kimiSessionsDir = path.join(kimiHome, "sessions");
     const kimiCodeHome = process.env.KIMI_CODE_HOME || path.join(home, ".kimi-code");
@@ -212,6 +216,32 @@ async function cmdSync(argv) {
           );
         },
         source: "gemini",
+      });
+    }
+
+    const antigravityFiles = await listAntigravityTranscriptFiles(antigravityBrainDirs);
+    let antigravityResult = { filesProcessed: 0, eventsAggregated: 0, bucketsQueued: 0 };
+    if (antigravityFiles.length > 0) {
+      if (progress?.enabled) {
+        progress.start(
+          `Parsing Antigravity ${renderBar(0)} 0/${formatNumber(antigravityFiles.length)} files | buckets 0`,
+        );
+      }
+      antigravityResult = await parseAntigravityIncremental({
+        sessionFiles: antigravityFiles,
+        cursors,
+        queuePath,
+        projectQueuePath,
+        onProgress: (p) => {
+          if (!progress?.enabled) return;
+          const pct = p.total > 0 ? p.index / p.total : 1;
+          progress.update(
+            `Parsing Antigravity ${renderBar(pct)} ${formatNumber(p.index)}/${formatNumber(p.total)} files | buckets ${formatNumber(
+              p.bucketsQueued,
+            )}`,
+          );
+        },
+        source: "antigravity",
       });
     }
 
@@ -451,6 +481,7 @@ async function cmdSync(argv) {
         openclawResult.filesProcessed +
         claudeResult.filesProcessed +
         geminiResult.filesProcessed +
+        antigravityResult.filesProcessed +
         kimiResult.filesProcessed +
         piResult.filesProcessed +
         opencodeResult.filesProcessed;
@@ -460,6 +491,7 @@ async function cmdSync(argv) {
         openclawResult.bucketsQueued +
         claudeResult.bucketsQueued +
         geminiResult.bucketsQueued +
+        antigravityResult.bucketsQueued +
         kimiResult.bucketsQueued +
         piResult.bucketsQueued +
         opencodeResult.bucketsQueued;

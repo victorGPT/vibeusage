@@ -20,6 +20,9 @@ async function cmdUninstall(argv) {
   const codeConfigExists = await isFile(integrationContext.everyCode.configPath);
   const claudeConfigExists = await isDir(integrationContext.claude.configDir);
   const geminiConfigExists = await isDir(integrationContext.gemini.configDir);
+  const antigravityExists =
+    (await isFile(integrationContext.antigravity.hooksPath)) ||
+    (await hasAnyDir(integrationContext.antigravity.appDirs));
   const opencodeConfigExists = await isDir(integrationContext.opencode.configDir);
   const hermesConfigExists = await isDir(integrationContext.hermes.hermesHome);
   const integrationResults = await uninstallIntegrations(integrationContext);
@@ -73,6 +76,15 @@ async function cmdUninstall(argv) {
           `- Gemini hooks removed: ${result.detail || integrationContext.gemini.settingsPath}`,
         noChangeText: "- Gemini hooks: no change",
         skippedText: "- Gemini hooks: skipped",
+      }),
+      renderHookLine({
+        exists: antigravityExists,
+        result: resultByName.get("antigravity"),
+        missingText: "- Antigravity hooks: skipped (Antigravity not found)",
+        removedText: (result) =>
+          `- Antigravity hooks removed: ${result.detail || integrationContext.antigravity.hooksPath}`,
+        noChangeText: "- Antigravity hooks: no change",
+        skippedText: "- Antigravity hooks: skipped (unexpected content)",
       }),
       renderHookLine({
         exists: opencodeConfigExists,
@@ -137,6 +149,14 @@ async function isDir(p) {
   } catch (_e) {
     return false;
   }
+}
+
+async function hasAnyDir(dirs) {
+  if (!Array.isArray(dirs)) return false;
+  for (const dir of dirs) {
+    if (await isDir(dir)) return true;
+  }
+  return false;
 }
 
 function renderRestoreLine({ exists, result, missingText, restoredText, noChangeText, skippedText }) {

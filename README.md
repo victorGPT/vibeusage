@@ -86,6 +86,7 @@ This is useful when you want to copy an install command from the dashboard or le
 | **Every Code** | Auto-detected | `notify` hook | `~/.code/sessions/**/rollout-*.jsonl` |
 | **Claude Code** | Auto-detected | `Stop` + `SessionEnd` hooks | local hook output |
 | **Gemini CLI** | Auto-detected | `SessionEnd` hook | `~/.gemini/tmp/**/chats/session-*.json` |
+| **Antigravity (`agy`)** | Auto-detected | `Stop` hook (`~/.gemini/config/hooks.json`) | `~/.gemini/antigravity{,-cli,-ide}/brain/*/.system_generated/logs/transcript.jsonl` |
 | **Kimi Code CLI** | Auto-detected | `SessionEnd` + `Stop` hooks | `~/.kimi-code/sessions/*/*/agents/*/wire.jsonl` (legacy kimi-cli `~/.kimi/sessions/*/*/wire.jsonl` still parsed) |
 | **OpenCode** | Auto-detected | plugin + local parsing | `~/.local/share/opencode/opencode.db` (SQLite is the only supported local accounting source) |
 | **Hermes** | Auto-detected when installed | plugin + local parsing | `~/.vibeusage/tracker/hermes.usage.jsonl` |
