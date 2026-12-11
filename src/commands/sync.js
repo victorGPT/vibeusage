@@ -4,7 +4,11 @@ const fs = require("node:fs/promises");
 const cp = require("node:child_process");
 
 const { ensureDir, readJson, writeJson, openLock } = require("../lib/fs");
-const { scrubSourceCursors, listSupportedSources } = require("../lib/cursor-scrub");
+const {
+  scrubSourceCursors,
+  listSupportedSources,
+  normalizeRebuildSourceId,
+} = require("../lib/cursor-scrub");
 const { resolveAntigravityBrainDirs } = require("../lib/antigravity-config");
 const {
   listRolloutFiles,
@@ -559,6 +563,7 @@ function parseArgs(argv) {
     } else throw new Error(`Unknown option: ${a}`);
   }
   if (out.rebuild) {
+    out.rebuild = normalizeRebuildSourceId(out.rebuild);
     const supported = listSupportedSources();
     if (!supported.includes(out.rebuild)) {
       throw new Error(

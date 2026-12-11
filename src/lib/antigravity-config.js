@@ -95,11 +95,11 @@ async function upsertAntigravityHook({
   timeout = DEFAULT_TIMEOUT_SECONDS,
 }) {
   const res = await readJsonStrict(hooksPath);
-  if (res.status === "invalid" || (res.status === "ok" && !isPlainObject(res.value))) {
+  if (res.status !== "missing" && (res.status !== "ok" || !isPlainObject(res.value))) {
     return { changed: false, skippedReason: "hooks-unreadable", backupPath: null };
   }
 
-  const root = res.status === "ok" && isPlainObject(res.value) ? res.value : {};
+  const root = res.status === "ok" ? res.value : {};
   const prevBlock = isPlainObject(root[hookName]) ? root[hookName] : {};
   const prevHandlers = Array.isArray(prevBlock[event]) ? prevBlock[event] : [];
 
@@ -226,11 +226,12 @@ async function writeAntigravityHooks({ hooksPath, hooks }) {
   try {
     const st = await fs.stat(hooksPath);
     if (st && st.isFile()) {
-      backupPath = `${hooksPath}.bak.${new Date().toISOString().replace(/[:.]/g, "-")}`;
-      await fs.copyFile(hooksPath, backupPath);
+      const candidate = `${hooksPath}.bak.${new Date().toISOString().replace(/[:.]/g, "-")}`;
+      await fs.copyFile(hooksPath, candidate);
+      backupPath = candidate;
     }
   } catch (_e) {
-    // Ignore missing file.
+    // Ignore missing or unreadable backup source.
   }
   await writeJson(hooksPath, hooks);
   return backupPath;

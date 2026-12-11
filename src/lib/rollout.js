@@ -198,7 +198,8 @@ async function parseRolloutIncremental({
     const key = filePath;
     const prev = cursors.files[key] || null;
     const inode = st.ino || 0;
-    const startOffset = prev && prev.inode === inode ? prev.offset || 0 : 0;
+    const startOffset =
+      prev && prev.inode === inode && (prev.offset || 0) <= st.size ? prev.offset || 0 : 0;
     const lastTotal = prev && prev.inode === inode ? prev.lastTotal || null : null;
     const lastModel = prev && prev.inode === inode ? prev.lastModel || null : null;
 
@@ -312,7 +313,8 @@ async function parseClaudeIncremental({
     const key = filePath;
     const prev = cursors.files[key] || null;
     const inode = st.ino || 0;
-    const startOffset = prev && prev.inode === inode ? prev.offset || 0 : 0;
+    const startOffset =
+      prev && prev.inode === inode && (prev.offset || 0) <= st.size ? prev.offset || 0 : 0;
     const priorSeenIds =
       prev && prev.inode === inode && Array.isArray(prev.seenIds) ? prev.seenIds : [];
 
@@ -541,21 +543,28 @@ async function parsePiIncremental(opts) {
   return result;
 }
 
-async function parseAntigravityIncremental(opts) {
+const ANTIGRAVITY_SEEN_LIMIT = 10000;
+
+function hydrateAntigravitySeen(raw) {
+  if (Array.isArray(raw)) {
+    return new Set(raw.filter((v) => typeof v === "string" && v.length > 0));
+  }
+  if (raw && typeof raw === "object") {
+    const migrated = [];
+    for (const [cid, ids] of Object.entries(raw)) {
+      if (!Array.isArray(ids)) continue;
+      for (const id of ids) {
+        migrated.push(`${cid}:${id}`);
+      }
+    }
+    return new Set(migrated);
+  }
+  return new Set();
+}
+
+async function parseAntigravityIncremental(opts, { seenLimit = ANTIGRAVITY_SEEN_LIMIT } = {}) {
   const cursors = opts.cursors;
-  const rawSeen =
-    cursors.antigravitySeen && typeof cursors.antigravitySeen === "object"
-      ? cursors.antigravitySeen
-      : {};
-  const seenByConv = new Map(
-    Object.entries(rawSeen)
-      .filter(([, ids]) => Array.isArray(ids))
-      .map(([cid, ids]) => [cid, new Set(ids)]),
-  );
-  const seenFor = (cid) => {
-    if (!seenByConv.has(cid)) seenByConv.set(cid, new Set());
-    return seenByConv.get(cid);
-  };
+  const seen = hydrateAntigravitySeen(cursors.antigravitySeen);
 
   const projectEnabled =
     typeof opts.projectQueuePath === "string" && opts.projectQueuePath.length > 0;
@@ -566,7 +575,7 @@ async function parseAntigravityIncremental(opts) {
   const result = await parseJsonlFilesIncremental({
     ...opts,
     defaultSourceId: "antigravity",
-    parseFile: (args) => parseAntigravityFile({ ...args, seenFor }),
+    parseFile: (args) => parseAntigravityFile({ ...args, seen }),
     projectStartDir: async (filePath) => {
       if (!workspaceMap) return null;
       const cid = extractAntigravityConversationId(filePath);
@@ -574,9 +583,8 @@ async function parseAntigravityIncremental(opts) {
     },
   });
 
-  cursors.antigravitySeen = Object.fromEntries(
-    [...seenByConv].filter(([, ids]) => ids.size > 0).map(([cid, ids]) => [cid, [...ids]]),
-  );
+  const cap = Number.isInteger(seenLimit) && seenLimit > 0 ? seenLimit : ANTIGRAVITY_SEEN_LIMIT;
+  cursors.antigravitySeen = [...seen].slice(-cap);
   return result;
 }
 
@@ -627,7 +635,8 @@ async function parseJsonlFilesIncremental({
     const key = filePath;
     const prev = cursors.files[key] || null;
     const inode = st.ino || 0;
-    const startOffset = prev && prev.inode === inode ? prev.offset || 0 : 0;
+    const startOffset =
+      prev && prev.inode === inode && (prev.offset || 0) <= st.size ? prev.offset || 0 : 0;
 
     const projectContext = projectEnabled
       ? await resolveProjectContextForPath({
@@ -1255,11 +1264,18 @@ function resolvePiAgentDir({ home = os.homedir(), env = process.env } = {}) {
 // (where output_tokens already includes thinking + response output tokens).
 // SYSTEM CHECKPOINT lines carry summarization tokens without a model field and inherit the
 // conversation's most recent model via `lastModel` persisted on the file cursor.
+function isCountableAntigravityStep(obj) {
+  if (!obj || typeof obj !== "object") return false;
+  if (obj.source === "MODEL" && obj.type === "PLANNER_RESPONSE") return true;
+  if (obj.source === "SYSTEM" && obj.type === "CHECKPOINT") return true;
+  return false;
+}
+
 async function parseAntigravityFile({
   filePath,
   startOffset,
   prevCursor,
-  seenFor,
+  seen,
   hourlyState,
   touchedBuckets,
   source,
@@ -1286,14 +1302,13 @@ async function parseAntigravityFile({
   const endOffset = startOffset + lastNewline + 1;
 
   const convId = extractAntigravityConversationId(filePath);
-  const seen = seenFor(convId);
   let eventsAggregated = 0;
   let lastModel = typeof prevCursor?.lastModel === "string" ? prevCursor.lastModel : null;
 
   const lines = buf.toString("utf8", 0, lastNewline).split("\n");
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (!line || !line.includes("_tokens")) continue;
+    if (!line || (!line.includes("_tokens") && !line.includes('"model"'))) continue;
     let obj;
     try {
       obj = JSON.parse(line);
@@ -1304,6 +1319,8 @@ async function parseAntigravityFile({
 
     const rawModel = typeof obj.model === "string" ? obj.model.trim() : "";
     if (rawModel) lastModel = rawModel;
+
+    if (!isCountableAntigravityStep(obj)) continue;
 
     if (
       obj.input_tokens == null &&
@@ -1329,15 +1346,16 @@ async function parseAntigravityFile({
     const bucketStart = toUtcHalfHourStart(tsIso);
     if (!bucketStart) continue;
 
-    const stepKey = Number.isInteger(obj.step_index)
+    const stepPart = Number.isInteger(obj.step_index)
       ? obj.step_index
       : typeof obj.request_id === "string" && obj.request_id
         ? obj.request_id
         : typeof obj.id === "string" && obj.id
           ? obj.id
           : `${tsIso}|${startOffset}:${i}`;
-    if (seen.has(stepKey)) continue;
-    seen.add(stepKey);
+    const dedupeKey = `${convId}:${stepPart}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
 
     const model = normalizeModelInput(rawModel || lastModel) || DEFAULT_MODEL;
     const bucket = getHourlyBucket(hourlyState, source, model, bucketStart);
@@ -3050,6 +3068,8 @@ module.exports = {
   resolvePiAgentDir,
   listAntigravityTranscriptFiles,
   extractAntigravityConversationId,
+  isCountableAntigravityStep,
+  ANTIGRAVITY_SEEN_LIMIT,
   listOpencodeMessageFiles,
   parseRolloutIncremental,
   parseClaudeIncremental,

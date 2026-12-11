@@ -349,3 +349,65 @@ test("antigravity project attribution resolves URL-encoded workspace_uris from c
     assert.equal(projectRows[0].total_tokens, 25);
   });
 });
+
+test("antigravity ignores unexpected step types carrying token fields and bounds antigravitySeen window", async () => {
+  await withTempDir(async (dir) => {
+    const brainDir = path.join(dir, "antigravity-cli", "brain");
+    const transcriptPath = await writeTranscript(brainDir, "conv-filter", [
+      modelStep({ stepIndex: 1, inputTokens: 10, cacheReadTokens: 0, outputTokens: 5 }),
+      // Unexpected synthetic summary event carrying *_tokens must not be counted
+      JSON.stringify({
+        step_index: 2,
+        source: "SYSTEM",
+        type: "SESSION_SUMMARY_ECHO",
+        status: "DONE",
+        created_at: T0,
+        input_tokens: 999,
+        cache_read_tokens: 999,
+        output_tokens: 999,
+      }),
+      modelStep({ stepIndex: 3, inputTokens: 20, cacheReadTokens: 0, outputTokens: 5 }),
+      modelStep({ stepIndex: 4, inputTokens: 30, cacheReadTokens: 0, outputTokens: 5 }),
+    ]);
+
+    const queuePath = path.join(dir, "queue.jsonl");
+    const cursors = { version: 1, files: {} };
+    const res = await parseAntigravityIncremental(
+      {
+        sessionFiles: [transcriptPath],
+        cursors,
+        queuePath,
+        source: "antigravity",
+      },
+      { seenLimit: 2 },
+    );
+
+    assert.equal(res.eventsAggregated, 3);
+    const row = lastRow(await readJsonLines(queuePath));
+    assert.equal(row.total_tokens, 75);
+    assert.deepEqual(cursors.antigravitySeen, ["conv-filter:3", "conv-filter:4"]);
+  });
+});
+
+test("CLI sync --rebuild agy normalizes alias before argument validation", async () => {
+  await withTempDir(async (tmp) => {
+    const bin = path.join(__dirname, "..", "bin", "tracker.js");
+    const run = spawnSync(process.execPath, [bin, "sync", "--rebuild", "agy"], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        HOME: tmp,
+        GEMINI_HOME: path.join(tmp, ".gemini"),
+        CODEX_HOME: path.join(tmp, ".codex"),
+        CODE_HOME: path.join(tmp, ".code"),
+        KIMI_HOME: path.join(tmp, ".kimi"),
+        KIMI_CODE_HOME: path.join(tmp, ".kimi-code"),
+        PI_CODING_AGENT_DIR: path.join(tmp, ".pi", "agent"),
+        OPENCODE_HOME: path.join(tmp, ".opencode"),
+        VIBEUSAGE_DEVICE_TOKEN: "",
+      },
+    });
+    assert.equal(run.status, 0, `expected exit 0, got ${run.status}: ${run.stderr}`);
+    assert.match(run.stdout, /Rebuilding source=antigravity:/);
+  });
+});

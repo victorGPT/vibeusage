@@ -4,7 +4,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { resolveAntigravityBrainDirs } = require("../../antigravity-config");
-const { extractAntigravityConversationId } = require("../../rollout");
+const {
+  extractAntigravityConversationId,
+  isCountableAntigravityStep,
+} = require("../../rollout");
 
 /**
  * Google Antigravity (`agy` CLI / Antigravity 2.0 / Antigravity IDE) audit strategy.
@@ -60,6 +63,7 @@ module.exports = {
       return null;
     }
     if (!obj || typeof obj !== "object") return null;
+    if (!isCountableAntigravityStep(obj)) return null;
     if (
       obj.input_tokens == null &&
       obj.cache_read_tokens == null &&

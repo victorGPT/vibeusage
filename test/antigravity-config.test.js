@@ -76,7 +76,7 @@ test("upsertAntigravityHook installs Stop hook, preserves sibling hooks, and uni
   });
 });
 
-test("upsertAntigravityHook refuses to overwrite malformed hooks.json", async () => {
+test("upsertAntigravityHook refuses to overwrite malformed or unreadable hooks.json", async () => {
   await withTempDir(async (dir) => {
     const hooksPath = path.join(dir, "hooks.json");
     await fs.writeFile(hooksPath, "{ broken json\n", "utf8");
@@ -90,6 +90,17 @@ test("upsertAntigravityHook refuses to overwrite malformed hooks.json", async ()
     assert.equal(upsert.changed, false);
     assert.equal(upsert.skippedReason, "hooks-unreadable");
     assert.equal(await fs.readFile(hooksPath, "utf8"), "{ broken json\n");
+
+    // I/O error path (e.g. EISDIR or permission error where readJsonStrict returns status === "error")
+    const dirCollisionPath = path.join(dir, "dir-hooks.json");
+    await fs.mkdir(dirCollisionPath, { recursive: true });
+    const markerFile = path.join(dirCollisionPath, "keep.txt");
+    await fs.writeFile(markerFile, "intact", "utf8");
+
+    const errUpsert = await upsertAntigravityHook({ hooksPath: dirCollisionPath, hookCommand });
+    assert.equal(errUpsert.changed, false);
+    assert.equal(errUpsert.skippedReason, "hooks-unreadable");
+    assert.equal(await fs.readFile(markerFile, "utf8"), "intact");
   });
 });
 

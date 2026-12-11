@@ -186,4 +186,5 @@ function scrubSourceCursors({ cursors, sourceId, home, env = process.env }) {
 module.exports = {
   scrubSourceCursors,
   listSupportedSources,
+  normalizeRebuildSourceId,
 };

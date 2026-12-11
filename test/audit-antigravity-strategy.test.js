@@ -46,9 +46,19 @@ test("antigravity audit strategy sums disjoint channels, dedupes by conversation
       cache_read_tokens: 500,
       output_tokens: 30,
     });
+    const ignoredEcho = JSON.stringify({
+      step_index: 3,
+      source: "SYSTEM",
+      type: "SUMMARY_ECHO",
+      status: "DONE",
+      created_at: ts,
+      input_tokens: 999,
+      cache_read_tokens: 999,
+      output_tokens: 999,
+    });
     await fs.writeFile(
       path.join(logsDir, "transcript.jsonl"),
-      [step1, step1, checkpoint].join("\n") + "\n",
+      [step1, step1, checkpoint, ignoredEcho].join("\n") + "\n",
       "utf8",
     );
 
