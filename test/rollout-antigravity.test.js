@@ -521,3 +521,64 @@ test("enqueueRetractedBuckets preserves regenerated alignedModel effective keys 
     assert.equal(queued[0].total_tokens, 0);
   });
 });
+
+test("CLI sync --rebuild opencode defers zero-token retractions when SQLite read fails", async () => {
+  await withTempDir(async (tmp) => {
+    const opencodeHome = path.join(tmp, ".opencode");
+    await fs.mkdir(opencodeHome, { recursive: true });
+    // Corrupt sqlite db so parseOpencodeIncremental reports sqliteStatus: "query-failed"
+    await fs.writeFile(path.join(opencodeHome, "opencode.db"), "not-a-valid-sqlite-db", "utf8");
+
+    const trackerDir = path.join(tmp, ".vibeusage", "tracker");
+    await fs.mkdir(trackerDir, { recursive: true });
+    const cursorsPath = path.join(trackerDir, "cursors.json");
+    await fs.writeFile(
+      cursorsPath,
+      JSON.stringify({
+        version: 1,
+        files: {},
+        hourly: {
+          version: 1,
+          buckets: {
+            "opencode|claude-sonnet-4.6|2026-12-11T09:00:00.000Z": {
+              totals: {
+                input_tokens: 100,
+                cached_input_tokens: 0,
+                output_tokens: 20,
+                reasoning_output_tokens: 0,
+                total_tokens: 120,
+              },
+            },
+          },
+          groupQueued: {},
+        },
+      }),
+      "utf8",
+    );
+
+    const bin = path.join(__dirname, "..", "bin", "tracker.js");
+    const run = spawnSync(process.execPath, [bin, "sync", "--rebuild", "opencode"], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        HOME: tmp,
+        GEMINI_HOME: path.join(tmp, ".gemini"),
+        CODEX_HOME: path.join(tmp, ".codex"),
+        CODE_HOME: path.join(tmp, ".code"),
+        KIMI_HOME: path.join(tmp, ".kimi"),
+        KIMI_CODE_HOME: path.join(tmp, ".kimi-code"),
+        PI_CODING_AGENT_DIR: path.join(tmp, ".pi", "agent"),
+        OPENCODE_HOME: opencodeHome,
+        VIBEUSAGE_DEVICE_TOKEN: "",
+      },
+    });
+    assert.equal(run.status, 0);
+
+    const queued = await readJsonLines(path.join(trackerDir, "queue.jsonl"));
+    assert.equal(queued.length, 0, "failed SQLite read must not emit zero-token retractions");
+    const savedCursors = JSON.parse(await fs.readFile(cursorsPath, "utf8"));
+    assert.deepEqual(savedCursors.pendingRetractBuckets, [
+      "opencode|claude-sonnet-4.6|2026-12-11T09:00:00.000Z",
+    ]);
+  });
+});
