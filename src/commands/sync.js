@@ -31,6 +31,7 @@ const {
   addTotals,
   bucketKey,
   enqueueTouchedBuckets,
+  enqueueRetractedBuckets,
   toUtcHalfHourStart,
 } = require("../lib/rollout");
 const { drainQueueToCloud } = require("../lib/uploader");
@@ -311,6 +312,16 @@ async function cmdSync(argv) {
       source: "opencode",
     });
 
+    let retractedBucketsQueued = 0;
+    if (Array.isArray(cursors.pendingRetractBuckets) && cursors.pendingRetractBuckets.length > 0) {
+      retractedBucketsQueued = await enqueueRetractedBuckets({
+        queuePath,
+        hourlyState: normalizeHourlyState(cursors.hourly),
+        retractedBucketKeys: cursors.pendingRetractBuckets,
+      });
+      delete cursors.pendingRetractBuckets;
+    }
+
     if (cursors?.projectHourly?.projects && projectQueuePath && projectQueueStatePath) {
       for (const [projectKey, meta] of Object.entries(cursors.projectHourly.projects)) {
         if (!meta || typeof meta !== "object") continue;
@@ -498,7 +509,8 @@ async function cmdSync(argv) {
         antigravityResult.bucketsQueued +
         kimiResult.bucketsQueued +
         piResult.bucketsQueued +
-        opencodeResult.bucketsQueued;
+        opencodeResult.bucketsQueued +
+        retractedBucketsQueued;
       process.stdout.write(
         [
           "Sync finished:",

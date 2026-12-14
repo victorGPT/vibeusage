@@ -6,15 +6,30 @@ import type { ModelBreakdown } from "./types";
 export type ShareGroup = { key: string; label: string; tokens: number; cost: number; detail: string[] };
 
 const byTokens = (a: { tokens: number }, b: { tokens: number }) => b.tokens - a.tokens;
+const ANTIGRAVITY_EFFORT_RE = /-(?:none|low|medium|high|xhigh|max)$/i;
+
+function stripSourceEffort(source: string, value: string): string {
+  if (source !== "antigravity" || !value) return value;
+  const stripped = value.replace(ANTIGRAVITY_EFFORT_RE, "");
+  return stripped || value;
+}
 
 function sources(breakdown: ModelBreakdown, names: Record<string, string>) {
   return (breakdown.sources ?? []).map((s) => {
     const key = s.source ?? "";
-    const models = (s.models ?? []).map((m) => {
-      const name = String(resolveModelDisplayName(m, ""));
-      return { id: String(m.model_id ?? m.model ?? name), name, tokens: tokens(m.totals), cost: num(m.totals?.total_cost_usd) };
-    });
-    return { key, label: names[key] ?? key, tokens: tokens(s.totals), cost: num(s.totals?.total_cost_usd), models };
+    const merged = new Map<string, { id: string; name: string; tokens: number; cost: number }>();
+    for (const m of s.models ?? []) {
+      const count = tokens(m.totals);
+      if (count <= 0) continue;
+      const rawName = String(resolveModelDisplayName(m, ""));
+      const name = stripSourceEffort(key, rawName);
+      const id = stripSourceEffort(key, String(m.model_id ?? m.model ?? name));
+      const existing = merged.get(id) ?? { id, name, tokens: 0, cost: 0 };
+      existing.tokens += count;
+      existing.cost += num(m.totals?.total_cost_usd);
+      merged.set(id, existing);
+    }
+    return { key, label: names[key] ?? key, tokens: tokens(s.totals), cost: num(s.totals?.total_cost_usd), models: [...merged.values()] };
   });
 }
 

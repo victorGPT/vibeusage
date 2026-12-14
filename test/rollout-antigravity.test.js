@@ -9,6 +9,7 @@ const { test } = require("node:test");
 const {
   listAntigravityTranscriptFiles,
   parseAntigravityIncremental,
+  normalizeAntigravityModel,
 } = require("../src/lib/rollout");
 
 async function withTempDir(fn) {
@@ -145,7 +146,7 @@ test("antigravity single-message channels and total are hand-checkable; non-toke
     const queued = await readJsonLines(queuePath);
     const row = lastRow(queued);
     assert.equal(row.source, "antigravity");
-    assert.equal(row.model, "gemini-4-carbon-medium");
+    assert.equal(row.model, "gemini-4-carbon");
     assert.equal(row.hour_start, "2026-12-11T09:00:00.000Z");
     assert.equal(row.input_tokens, 100);
     assert.equal(row.cached_input_tokens, 50);
@@ -281,7 +282,7 @@ test("antigravity cursor resume: incremental append, partial trailing line, and 
     });
     assert.equal(sync2.eventsAggregated, 1);
     row = lastRow(await readJsonLines(queuePath));
-    assert.equal(row.model, "gemini-4-neon-medium", "CHECKPOINT inherits session lastModel across syncs");
+    assert.equal(row.model, "gemini-4-neon", "CHECKPOINT inherits stripped session lastModel across syncs");
     assert.equal(row.input_tokens, 35);
     assert.equal(row.cached_input_tokens, 40);
     assert.equal(row.output_tokens, 25);
@@ -389,15 +390,70 @@ test("antigravity ignores unexpected step types carrying token fields and bounds
   });
 });
 
-test("CLI sync --rebuild agy normalizes alias before argument validation", async () => {
+test("CLI sync --rebuild agy normalizes alias before argument validation and retracts obsolete effort-suffixed model buckets", async () => {
   await withTempDir(async (tmp) => {
+    const geminiHome = path.join(tmp, ".gemini");
+    const brainDir = path.join(geminiHome, "antigravity-cli", "brain");
+    await writeTranscript(brainDir, "conv-rebuild", [
+      modelStep({
+        stepIndex: 1,
+        model: "gemini-4-neon-xhigh",
+        inputTokens: 100,
+        cacheReadTokens: 0,
+        outputTokens: 20,
+      }),
+      modelStep({
+        stepIndex: 2,
+        model: "gemini-4-neon-medium",
+        inputTokens: 50,
+        cacheReadTokens: 0,
+        outputTokens: 10,
+      }),
+    ]);
+
+    // Pre-seed legacy effort-suffixed buckets in cursors.json (simulating 0.8.0 state)
+    const trackerDir = path.join(tmp, ".vibeusage", "tracker");
+    await fs.mkdir(trackerDir, { recursive: true });
+    await fs.writeFile(
+      path.join(trackerDir, "cursors.json"),
+      JSON.stringify({
+        version: 1,
+        files: {},
+        hourly: {
+          version: 1,
+          buckets: {
+            "antigravity|gemini-4-neon-xhigh|2026-12-11T09:00:00.000Z": {
+              totals: {
+                input_tokens: 100,
+                cached_input_tokens: 0,
+                output_tokens: 20,
+                reasoning_output_tokens: 0,
+                total_tokens: 120,
+              },
+            },
+            "antigravity|gemini-4-neon-medium|2026-12-11T09:00:00.000Z": {
+              totals: {
+                input_tokens: 50,
+                cached_input_tokens: 0,
+                output_tokens: 10,
+                reasoning_output_tokens: 0,
+                total_tokens: 60,
+              },
+            },
+          },
+          groupQueued: {},
+        },
+      }),
+      "utf8",
+    );
+
     const bin = path.join(__dirname, "..", "bin", "tracker.js");
     const run = spawnSync(process.execPath, [bin, "sync", "--rebuild", "agy"], {
       encoding: "utf8",
       env: {
         ...process.env,
         HOME: tmp,
-        GEMINI_HOME: path.join(tmp, ".gemini"),
+        GEMINI_HOME: geminiHome,
         CODEX_HOME: path.join(tmp, ".codex"),
         CODE_HOME: path.join(tmp, ".code"),
         KIMI_HOME: path.join(tmp, ".kimi"),
@@ -409,5 +465,23 @@ test("CLI sync --rebuild agy normalizes alias before argument validation", async
     });
     assert.equal(run.status, 0, `expected exit 0, got ${run.status}: ${run.stderr}`);
     assert.match(run.stdout, /Rebuilding source=antigravity:/);
+
+    const queued = await readJsonLines(path.join(trackerDir, "queue.jsonl"));
+    const byModel = Object.fromEntries(queued.map((r) => [r.model, r.total_tokens]));
+    assert.equal(byModel["gemini-4-neon"], 180, "merged stripped model bucket queued");
+    assert.equal(byModel["gemini-4-neon-xhigh"], 0, "legacy -xhigh bucket zero-retracted");
+    assert.equal(byModel["gemini-4-neon-medium"], 0, "legacy -medium bucket zero-retracted");
   });
+});
+
+test("normalizeAntigravityModel strips trailing session effort tokens without touching non-effort names", () => {
+  assert.equal(normalizeAntigravityModel("gemini-4-neon-xhigh"), "gemini-4-neon");
+  assert.equal(normalizeAntigravityModel("gemini-4-neon-high"), "gemini-4-neon");
+  assert.equal(normalizeAntigravityModel("gemini-4-neon-medium"), "gemini-4-neon");
+  assert.equal(normalizeAntigravityModel("gemini-4-neon-low"), "gemini-4-neon");
+  assert.equal(normalizeAntigravityModel("gemini-4-neon-none"), "gemini-4-neon");
+  assert.equal(normalizeAntigravityModel("gemini-4-neon-max"), "gemini-4-neon");
+  assert.equal(normalizeAntigravityModel("claude-opus-5-5-high"), "claude-opus-5-5");
+  assert.equal(normalizeAntigravityModel("gemini-pro-orchestrator-neon"), "gemini-pro-orchestrator-neon");
+  assert.equal(normalizeAntigravityModel("MODEL_PLACEHOLDER_M533"), "MODEL_PLACEHOLDER_M533");
 });
