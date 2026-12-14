@@ -1264,6 +1264,15 @@ function resolvePiAgentDir({ home = os.homedir(), env = process.env } = {}) {
 // (where output_tokens already includes thinking + response output tokens).
 // SYSTEM CHECKPOINT lines carry summarization tokens without a model field and inherit the
 // conversation's most recent model via `lastModel` persisted on the file cursor.
+const ANTIGRAVITY_EFFORT_SUFFIX_RE = /-(?:none|low|medium|high|xhigh|max)$/i;
+
+function normalizeAntigravityModel(value) {
+  const normalized = normalizeModelInput(value);
+  if (!normalized) return null;
+  const stripped = normalized.replace(ANTIGRAVITY_EFFORT_SUFFIX_RE, "");
+  return stripped.length > 0 ? stripped : normalized;
+}
+
 function isCountableAntigravityStep(obj) {
   if (!obj || typeof obj !== "object") return false;
   if (obj.source === "MODEL" && obj.type === "PLANNER_RESPONSE") return true;
@@ -1303,7 +1312,10 @@ async function parseAntigravityFile({
 
   const convId = extractAntigravityConversationId(filePath);
   let eventsAggregated = 0;
-  let lastModel = typeof prevCursor?.lastModel === "string" ? prevCursor.lastModel : null;
+  let lastModel =
+    typeof prevCursor?.lastModel === "string"
+      ? normalizeAntigravityModel(prevCursor.lastModel)
+      : null;
 
   const lines = buf.toString("utf8", 0, lastNewline).split("\n");
   for (let i = 0; i < lines.length; i++) {
@@ -1318,7 +1330,7 @@ async function parseAntigravityFile({
     if (!obj || typeof obj !== "object") continue;
 
     const rawModel = typeof obj.model === "string" ? obj.model.trim() : "";
-    if (rawModel) lastModel = rawModel;
+    if (rawModel) lastModel = normalizeAntigravityModel(rawModel) || rawModel;
 
     if (!isCountableAntigravityStep(obj)) continue;
 
@@ -1357,7 +1369,7 @@ async function parseAntigravityFile({
     if (seen.has(dedupeKey)) continue;
     seen.add(dedupeKey);
 
-    const model = normalizeModelInput(rawModel || lastModel) || DEFAULT_MODEL;
+    const model = normalizeAntigravityModel(rawModel || lastModel) || DEFAULT_MODEL;
     const bucket = getHourlyBucket(hourlyState, source, model, bucketStart);
     addTotals(bucket.totals, delta);
     touchedBuckets.add(bucketKey(source, model, bucketStart));
@@ -2073,6 +2085,62 @@ async function enqueueTouchedBuckets({ queuePath, hourlyState, touchedBuckets })
     await fs.appendFile(queuePath, toAppend.join("\n") + "\n", "utf8");
   }
 
+  return toAppend.length;
+}
+
+async function enqueueRetractedBuckets({ queuePath, hourlyState, retractedBucketKeys }) {
+  if (!queuePath || !Array.isArray(retractedBucketKeys) || retractedBucketKeys.length === 0) {
+    return 0;
+  }
+  const activeBuckets =
+    hourlyState && hourlyState.buckets && typeof hourlyState.buckets === "object"
+      ? hourlyState.buckets
+      : {};
+  const liveKeys = new Set();
+  for (const [key, bucket] of Object.entries(activeBuckets)) {
+    if (!bucket || !bucket.totals || isAllZeroUsage(bucket.totals)) continue;
+    liveKeys.add(key);
+    const aligned = normalizeModelInput(bucket.alignedModel);
+    if (aligned && aligned !== DEFAULT_MODEL) {
+      const parsed = parseBucketKey(key);
+      if (parsed.hourStart) {
+        const source = normalizeSourceInput(parsed.source) || DEFAULT_SOURCE;
+        liveKeys.add(bucketKey(source, aligned, parsed.hourStart));
+      }
+    }
+  }
+  const zeroTotals = initTotals();
+  const seen = new Set();
+  const toAppend = [];
+
+  for (const rawKey of retractedBucketKeys) {
+    if (typeof rawKey !== "string" || !rawKey || seen.has(rawKey)) continue;
+    seen.add(rawKey);
+    if (liveKeys.has(rawKey)) continue;
+
+    const parsed = parseBucketKey(rawKey);
+    const hourStart = parsed.hourStart;
+    if (!hourStart) continue;
+    const source = normalizeSourceInput(parsed.source) || DEFAULT_SOURCE;
+    const model = normalizeModelInput(parsed.model) || DEFAULT_MODEL;
+    toAppend.push(
+      JSON.stringify({
+        source,
+        model,
+        hour_start: hourStart,
+        input_tokens: zeroTotals.input_tokens,
+        cached_input_tokens: zeroTotals.cached_input_tokens,
+        output_tokens: zeroTotals.output_tokens,
+        reasoning_output_tokens: zeroTotals.reasoning_output_tokens,
+        total_tokens: zeroTotals.total_tokens,
+      }),
+    );
+  }
+
+  if (toAppend.length > 0) {
+    await ensureDir(path.dirname(queuePath));
+    await fs.appendFile(queuePath, toAppend.join("\n") + "\n", "utf8");
+  }
   return toAppend.length;
 }
 
@@ -3069,6 +3137,7 @@ module.exports = {
   listAntigravityTranscriptFiles,
   extractAntigravityConversationId,
   isCountableAntigravityStep,
+  normalizeAntigravityModel,
   ANTIGRAVITY_SEEN_LIMIT,
   listOpencodeMessageFiles,
   parseRolloutIncremental,
@@ -3083,6 +3152,7 @@ module.exports = {
   addTotals,
   bucketKey,
   enqueueTouchedBuckets,
+  enqueueRetractedBuckets,
   toUtcHalfHourStart,
   // Exported for the token-conservation property test (see
   // test/parser-total-conservation.test.js and AGENTS.md "新 AI CLI Source

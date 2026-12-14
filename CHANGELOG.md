@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-14
+
+### Fixed
+
+- **Merge Antigravity reasoning-effort suffixes into canonical base models.** Antigravity appends the session's `--effort` tier (`none | low | medium | high | xhigh | max`) to the `model` string in `transcript.jsonl` (e.g. `gemini-4-neon-xhigh`, `gemini-4-neon-medium`, `gemini-4-neon-high`, `claude-opus-5-5-high`), splitting a single model across multiple Top Models rows. `normalizeAntigravityModel` now strips trailing effort tokens during rollout parsing (and across `lastModel` resume for `CHECKPOINT` steps), `dashboard/src/ui/vu1/grouping.ts` merges pre-existing Antigravity effort variants on the client while dropping zero-token rows, and `vibeusage sync --rebuild <source>` now enqueues zero-token retraction buckets (`cursors.pendingRetractBuckets` → `enqueueRetractedBuckets`) for obsolete model keys so rebuilding cleanly zeroes legacy effort-suffixed buckets in the cloud without double counting.
+
 ## [0.8.0] - 2026-12-11
 
 ### Added

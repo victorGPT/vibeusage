@@ -31,6 +31,7 @@ const {
   addTotals,
   bucketKey,
   enqueueTouchedBuckets,
+  enqueueRetractedBuckets,
   toUtcHalfHourStart,
 } = require("../lib/rollout");
 const { drainQueueToCloud } = require("../lib/uploader");
@@ -311,6 +312,44 @@ async function cmdSync(argv) {
       source: "opencode",
     });
 
+    const deferredRetractSources = new Set();
+    if (!opts.fromOpenclaw) {
+      deferredRetractSources.add("openclaw");
+    }
+    if (
+      opencodeResult.sqliteStatus === "query-failed" ||
+      opencodeResult.sqliteStatus === "missing-sqlite3"
+    ) {
+      deferredRetractSources.add("opencode");
+    }
+
+    let retractedBucketsQueued = 0;
+    if (Array.isArray(cursors.pendingRetractBuckets) && cursors.pendingRetractBuckets.length > 0) {
+      const readyKeys = [];
+      const deferredKeys = [];
+      for (const key of cursors.pendingRetractBuckets) {
+        const sep = typeof key === "string" ? key.indexOf("|") : -1;
+        const keySource = sep > 0 ? key.slice(0, sep).trim().toLowerCase() : "";
+        if (keySource && deferredRetractSources.has(keySource)) {
+          deferredKeys.push(key);
+        } else {
+          readyKeys.push(key);
+        }
+      }
+      if (readyKeys.length > 0) {
+        retractedBucketsQueued = await enqueueRetractedBuckets({
+          queuePath,
+          hourlyState: normalizeHourlyState(cursors.hourly),
+          retractedBucketKeys: readyKeys,
+        });
+      }
+      if (deferredKeys.length > 0) {
+        cursors.pendingRetractBuckets = deferredKeys;
+      } else {
+        delete cursors.pendingRetractBuckets;
+      }
+    }
+
     if (cursors?.projectHourly?.projects && projectQueuePath && projectQueueStatePath) {
       for (const [projectKey, meta] of Object.entries(cursors.projectHourly.projects)) {
         if (!meta || typeof meta !== "object") continue;
@@ -498,7 +537,8 @@ async function cmdSync(argv) {
         antigravityResult.bucketsQueued +
         kimiResult.bucketsQueued +
         piResult.bucketsQueued +
-        opencodeResult.bucketsQueued;
+        opencodeResult.bucketsQueued +
+        retractedBucketsQueued;
       process.stdout.write(
         [
           "Sync finished:",

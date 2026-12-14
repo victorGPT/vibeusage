@@ -280,6 +280,31 @@ describe("ModelList", () => {
     expect(minor.filter((el) => el.matches("th, td")).map((el) => el.textContent)).toEqual(["CLI", "Claude", "Claude", "Claude", "Claude", "Codex"]);
     expect(minor.filter((el) => el.matches('[data-vu1="meter"]'))).toHaveLength(5);
   });
+
+  it("merges Antigravity reasoning-effort suffixes into one model row and drops zero-token rows", () => {
+    const agyBreakdown: ModelBreakdown = {
+      sources: [
+        {
+          source: "antigravity",
+          totals: { total_tokens: 1000 },
+          models: [
+            { model_id: "gemini-4-neon-xhigh", display_model: "gemini-4-neon-xhigh", totals: { total_tokens: 600, total_cost_usd: 1.2 } },
+            { model_id: "gemini-4-neon-medium", display_model: "gemini-4-neon-medium", totals: { total_tokens: 300, total_cost_usd: 0.6 } },
+            { model_id: "gemini-4-neon-high", display_model: "gemini-4-neon-high", totals: { total_tokens: 100, total_cost_usd: 0.2 } },
+            { model_id: "gemini-4-carbon-high", display_model: "gemini-4-carbon-high", totals: { total_tokens: 0, total_cost_usd: 0 } },
+          ],
+        },
+      ],
+    };
+    render(<ModelList breakdown={agyBreakdown} />);
+    const rows = within(screen.getByRole("table", { name: "Top models" })).getAllByRole("row");
+    expect(rows).toHaveLength(2); // header + single merged gemini-4-neon row
+    expect(within(rows[1]).getByText("gemini-4-neon")).toBeTruthy();
+    expect(within(rows[1]).getByText("Antigravity")).toBeTruthy();
+    expect(within(rows[1]).getByText("1K")).toBeTruthy();
+    expect(within(rows[1]).getByText("$2.00")).toBeTruthy();
+    expect(screen.queryByText(/gemini-4-carbon/)).toBeNull();
+  });
 });
 
 describe("RankScreen", () => {
