@@ -10,6 +10,7 @@ const {
   listAntigravityTranscriptFiles,
   parseAntigravityIncremental,
   normalizeAntigravityModel,
+  enqueueRetractedBuckets,
 } = require("../src/lib/rollout");
 
 async function withTempDir(fn) {
@@ -484,4 +485,39 @@ test("normalizeAntigravityModel strips trailing session effort tokens without to
   assert.equal(normalizeAntigravityModel("claude-opus-5-5-high"), "claude-opus-5-5");
   assert.equal(normalizeAntigravityModel("gemini-pro-orchestrator-neon"), "gemini-pro-orchestrator-neon");
   assert.equal(normalizeAntigravityModel("MODEL_PLACEHOLDER_M533"), "MODEL_PLACEHOLDER_M533");
+});
+
+test("enqueueRetractedBuckets preserves regenerated alignedModel effective keys (every-code)", async () => {
+  await withTempDir(async (dir) => {
+    const queuePath = path.join(dir, "queue.jsonl");
+    const hourlyState = {
+      version: 1,
+      buckets: {
+        "every-code|unknown|2026-12-11T09:00:00.000Z": {
+          alignedModel: "gpt-4o",
+          totals: {
+            input_tokens: 100,
+            cached_input_tokens: 0,
+            output_tokens: 20,
+            reasoning_output_tokens: 0,
+            total_tokens: 120,
+          },
+        },
+      },
+    };
+    const count = await enqueueRetractedBuckets({
+      queuePath,
+      hourlyState,
+      retractedBucketKeys: [
+        "every-code|unknown|2026-12-11T09:00:00.000Z",
+        "every-code|gpt-4o|2026-12-11T09:00:00.000Z",
+        "every-code|gpt-4o-old|2026-12-11T09:00:00.000Z",
+      ],
+    });
+    assert.equal(count, 1, "only truly obsolete key should be retracted");
+    const queued = await readJsonLines(queuePath);
+    assert.equal(queued.length, 1);
+    assert.equal(queued[0].model, "gpt-4o-old");
+    assert.equal(queued[0].total_tokens, 0);
+  });
 });

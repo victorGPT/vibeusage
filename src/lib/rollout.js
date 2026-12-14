@@ -2096,6 +2096,19 @@ async function enqueueRetractedBuckets({ queuePath, hourlyState, retractedBucket
     hourlyState && hourlyState.buckets && typeof hourlyState.buckets === "object"
       ? hourlyState.buckets
       : {};
+  const liveKeys = new Set();
+  for (const [key, bucket] of Object.entries(activeBuckets)) {
+    if (!bucket || !bucket.totals || isAllZeroUsage(bucket.totals)) continue;
+    liveKeys.add(key);
+    const aligned = normalizeModelInput(bucket.alignedModel);
+    if (aligned && aligned !== DEFAULT_MODEL) {
+      const parsed = parseBucketKey(key);
+      if (parsed.hourStart) {
+        const source = normalizeSourceInput(parsed.source) || DEFAULT_SOURCE;
+        liveKeys.add(bucketKey(source, aligned, parsed.hourStart));
+      }
+    }
+  }
   const zeroTotals = initTotals();
   const seen = new Set();
   const toAppend = [];
@@ -2103,8 +2116,7 @@ async function enqueueRetractedBuckets({ queuePath, hourlyState, retractedBucket
   for (const rawKey of retractedBucketKeys) {
     if (typeof rawKey !== "string" || !rawKey || seen.has(rawKey)) continue;
     seen.add(rawKey);
-    const active = activeBuckets[rawKey];
-    if (active && active.totals && !isAllZeroUsage(active.totals)) continue;
+    if (liveKeys.has(rawKey)) continue;
 
     const parsed = parseBucketKey(rawKey);
     const hourStart = parsed.hourStart;
