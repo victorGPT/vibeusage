@@ -58,3 +58,11 @@ html.screenshot-capture * {
   animation: none !important;
   transition: none !important;
 }
+
+:lang(zh-CN) [data-skin="hardware"] [data-vu1-cap] {
+  letter-spacing: normal;
+  line-height: 1.5;
+  text-transform: none;
+}
+:lang(zh-CN) [data-skin] { font-family: "IBM Plex Mono", "Microsoft YaHei", "PingFang SC", sans-serif; }
+:lang(zh-CN) [data-skin="matrix-green"] { font-family:"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif; }

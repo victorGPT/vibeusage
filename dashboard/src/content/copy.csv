@@ -1,329 +1,382 @@
-key,module,page,component,slot,text,notes,status
-shared.placeholder.short,shared,*,*,placeholder_short,"--",,active
-shared.placeholder.anon_mark,shared,*,*,placeholder_anon_mark,"?",,active
-shared.error.prefix,shared,*,*,label,"Error: {{error}}",,active
+key,module,page,component,slot,text,notes,status,text_zh_CN
+shared.placeholder.short,shared,*,*,placeholder_short,"--",,active,"--"
+shared.placeholder.anon_mark,shared,*,*,placeholder_anon_mark,"?",,active,"?"
+shared.error.prefix,shared,*,*,label,"Error: {{error}}",,active,"错误：{{error}}"
 
-landing.seo.title,landing,LandingPage,LandingPage,seo_title,"Token Usage Tracking for AI Coding CLIs",,active
-landing.seo.summary,landing,LandingPage,LandingPage,seo_summary,"VibeUsage reads token usage from AI coding CLIs (Claude Code, Codex, Gemini, OpenCode, Kimi, Hermes, OpenClaw), prices it by model, and uploads only token totals.",,active
-landing.install.command,landing,LandingPage,LandingPage,install_command,"npx --yes vibeusage init",,active
-landing.install.action.copy,landing,LandingPage,LandingPage,install_copy,"COPY COMMAND",,active
-landing.install.action.copied,landing,LandingPage,LandingPage,install_copied,"COPIED",,active
-landing.meta.title,landing,LandingPage,Meta,title,"VibeUsage — Token Usage Tracker for AI Agent CLIs",,active
-landing.meta.description,landing,LandingPage,Meta,description,"Track token usage across AI agent clients: Codex, Claude Code, OpenCode, Gemini, and OpenClaw.",,active
-landing.meta.og_site_name,landing,LandingPage,Meta,og_site_name,"VibeUsage",,active
-landing.meta.og_type,landing,LandingPage,Meta,og_type,"website",,active
-landing.meta.og_image,landing,LandingPage,Meta,og_image,"https://www.vibeusage.cc/og-image.jpg",,active
-landing.meta.og_url,landing,LandingPage,Meta,og_url,"https://www.vibeusage.cc/",,active
-landing.meta.twitter_card,landing,LandingPage,Meta,twitter_card,"summary_large_image",,active
-share.meta.title,share,SharePage,Meta,title,"VibeUsage Share",,active
-share.meta.description,share,SharePage,Meta,description,"Share a VibeUsage dashboard snapshot with token usage insights across models, projects, and time windows.",,active
-share.meta.og_site_name,share,SharePage,Meta,og_site_name,"VibeUsage",,active
-share.meta.og_type,share,SharePage,Meta,og_type,"website",,active
-share.meta.og_image,share,SharePage,Meta,og_image,"https://www.vibeusage.cc/share-dashboard.jpg",,active
-share.meta.og_url,share,SharePage,Meta,og_url,"https://www.vibeusage.cc/share",,active
-share.meta.twitter_card,share,SharePage,Meta,twitter_card,"summary_large_image",,active
-agent.nav.home,agent,AgentResourcePage,AgentResourcePage,nav_home,"VibeUsage Home",,active
-agent.item.prefix,agent,AgentResourcePage,AgentResourcePage,item_prefix,"Signal {{index}}",,active
-agent.related.title,agent,AgentResourcePage,AgentResourcePage,related_title,"Related Resources",,active
-agent.link.openapi.label,agent,AgentResourcePage,AgentResourcePage,link_label,"OpenAPI JSON",,active
-agent.link.openapi.url,agent,AgentResourcePage,AgentResourcePage,link_url,"/openapi.json",,active
-agent.link.api.label,agent,AgentResourcePage,AgentResourcePage,link_label,"API Docs",,active
-agent.link.api.url,agent,AgentResourcePage,AgentResourcePage,link_url,"/docs/api",,active
-agent.link.auth.label,agent,AgentResourcePage,AgentResourcePage,link_label,"Auth and Permissions",,active
-agent.link.auth.url,agent,AgentResourcePage,AgentResourcePage,link_url,"/docs/auth",,active
-agent.link.webhooks.label,agent,AgentResourcePage,AgentResourcePage,link_label,"Webhook Status",,active
-agent.link.webhooks.url,agent,AgentResourcePage,AgentResourcePage,link_url,"/docs/webhooks",,active
-agent.link.mcp.label,agent,AgentResourcePage,AgentResourcePage,link_label,"MCP Server Info",,active
-agent.link.mcp.url,agent,AgentResourcePage,AgentResourcePage,link_url,"/mcp",,active
-agent.link.mcpManifest.label,agent,AgentResourcePage,AgentResourcePage,link_label,"MCP Manifest JSON",,active
-agent.link.mcpManifest.url,agent,AgentResourcePage,AgentResourcePage,link_url,"/.well-known/mcp/manifest.json",,active
-agent.link.developers.label,agent,AgentResourcePage,AgentResourcePage,link_label,"Developer Portal",,active
-agent.link.developers.url,agent,AgentResourcePage,AgentResourcePage,link_url,"/developers",,active
-agent.link.comparison.label,agent,AgentResourcePage,AgentResourcePage,link_label,"AI Token Usage Comparison",,active
-agent.link.comparison.url,agent,AgentResourcePage,AgentResourcePage,link_url,"/compare/ai-token-usage-tracking",,active
-agent.link.guide.label,agent,AgentResourcePage,AgentResourcePage,link_label,"Monitoring Guide",,active
-agent.link.guide.url,agent,AgentResourcePage,AgentResourcePage,link_url,"/guides/ai-token-usage-monitoring",,active
-agent.developers.meta_title,agent,AgentResourcePage,AgentResourcePage,meta_title,"VibeUsage Developer Portal - API Docs OpenAPI Auth MCP",,active
-agent.developers.meta_description,agent,AgentResourcePage,AgentResourcePage,meta_description,"Developer resources for VibeUsage API docs, OpenAPI, authentication, scoped permissions, webhook status, and MCP agent integration.",,active
-agent.developers.kicker,agent,AgentResourcePage,AgentResourcePage,kicker,"Developer Portal",,active
-agent.developers.title,agent,AgentResourcePage,AgentResourcePage,title,"VibeUsage Developer Resources for AI Agents",,active
-agent.developers.summary,agent,AgentResourcePage,AgentResourcePage,summary,"Find VibeUsage API docs, OpenAPI, auth, scoped permissions, webhook status, MCP discovery, and agent integration resources from one predictable URL.",,active
-agent.developers.item1,agent,AgentResourcePage,AgentResourcePage,item,"Use /openapi.json when an agent needs the machine-readable API surface for token usage summaries, model breakdowns, ingestion, public sharing, and admin maintenance.",,active
-agent.developers.item2,agent,AgentResourcePage,AgentResourcePage,item,"Use /docs/auth to choose the narrowest credential role: user JWT, device token, share token, or service role.",,active
-agent.developers.item3,agent,AgentResourcePage,AgentResourcePage,item,"Use /.well-known/mcp/manifest.json for agent discovery and /mcp for MCP integration status.",,active
-agent.developers.item4,agent,AgentResourcePage,AgentResourcePage,item,"Use the comparison and monitoring guide pages when researching AI token usage tracking and monitoring tools by category.",,active
-agent.api.meta_title,agent,AgentResourcePage,AgentResourcePage,meta_title,"VibeUsage API Docs - AI Token Usage Tracking API",,active
-agent.api.meta_description,agent,AgentResourcePage,AgentResourcePage,meta_description,"VibeUsage API docs for AI token usage tracking, monitoring, ingestion, dashboard analytics, and public leaderboard endpoints.",,active
-agent.api.kicker,agent,AgentResourcePage,AgentResourcePage,kicker,"API Docs",,active
-agent.api.title,agent,AgentResourcePage,AgentResourcePage,title,"VibeUsage API Docs for AI Token Usage Tracking",,active
-agent.api.summary,agent,AgentResourcePage,AgentResourcePage,summary,"The VibeUsage API exposes scoped InsForge Edge Function endpoints for CLI ingestion, usage monitoring, model analytics, project summaries, public sharing, and leaderboard reads.",,active
-agent.api.item1,agent,AgentResourcePage,AgentResourcePage,item,"Read user analytics with usage:read endpoints such as /functions/vibeusage-usage-summary, /functions/vibeusage-usage-daily, and /functions/vibeusage-usage-model-breakdown.",,active
-agent.api.item2,agent,AgentResourcePage,AgentResourcePage,item,"Upload CLI usage with a device token through /functions/vibeusage-ingest and record sync health through /functions/vibeusage-sync-ping.",,active
-agent.api.item3,agent,AgentResourcePage,AgentResourcePage,item,"Read public leaderboard data anonymously or with a user JWT through /functions/vibeusage-leaderboard and /functions/vibeusage-leaderboard-profile.",,active
-agent.api.item4,agent,AgentResourcePage,AgentResourcePage,item,"Use the OpenAPI document for request schemas, response schemas, security schemes, and required permissions.",,active
-agent.auth.meta_title,agent,AgentResourcePage,AgentResourcePage,meta_title,"VibeUsage Auth Docs - Scoped Permissions for AI Agents",,active
-agent.auth.meta_description,agent,AgentResourcePage,AgentResourcePage,meta_description,"VibeUsage authentication docs covering scoped user JWTs, device tokens, share tokens, service role credentials, and agent permission boundaries.",,active
-agent.auth.kicker,agent,AgentResourcePage,AgentResourcePage,kicker,"Auth and Access",,active
-agent.auth.title,agent,AgentResourcePage,AgentResourcePage,title,"VibeUsage Auth Docs and Scoped Permissions",,active
-agent.auth.summary,agent,AgentResourcePage,AgentResourcePage,summary,"VibeUsage separates access by credential role so agents can request the least powerful token needed for the task.",,active
-agent.auth.item1,agent,AgentResourcePage,AgentResourcePage,item,"User JWTs read the signed-in user's analytics, issue device tokens, manage public visibility, and read optional self-aware leaderboard context.",,active
-agent.auth.item2,agent,AgentResourcePage,AgentResourcePage,item,"Device tokens are limited to usage ingestion and sync heartbeat writes; they cannot read dashboards, public profiles, or admin endpoints.",,active
-agent.auth.item3,agent,AgentResourcePage,AgentResourcePage,item,"Share tokens are limited to privacy-safe public profile and shared dashboard reads.",,active
-agent.auth.item4,agent,AgentResourcePage,AgentResourcePage,item,"Service role keys are admin credentials for maintenance jobs and must never be exposed to browser clients or general-purpose agents.",,active
-agent.webhooks.meta_title,agent,AgentResourcePage,AgentResourcePage,meta_title,"VibeUsage Webhooks - Integration Status",,active
-agent.webhooks.meta_description,agent,AgentResourcePage,AgentResourcePage,meta_description,"Webhook status for VibeUsage developer integrations and agent-readiness discovery.",,active
-agent.webhooks.kicker,agent,AgentResourcePage,AgentResourcePage,kicker,"Webhooks",,active
-agent.webhooks.title,agent,AgentResourcePage,AgentResourcePage,title,"VibeUsage Webhook Status",,active
-agent.webhooks.summary,agent,AgentResourcePage,AgentResourcePage,summary,"VibeUsage does not currently expose outbound webhooks; integrations should use scoped read endpoints, sync heartbeat state, and the MCP/OpenAPI resources listed here.",,active
-agent.webhooks.item1,agent,AgentResourcePage,AgentResourcePage,item,"For current usage state, call user-scoped usage analytics endpoints with usage:read.",,active
-agent.webhooks.item2,agent,AgentResourcePage,AgentResourcePage,item,"For sync freshness, use the sync fields returned by hourly usage and the device heartbeat endpoint.",,active
-agent.webhooks.item3,agent,AgentResourcePage,AgentResourcePage,item,"For future webhook requests, open a GitHub issue with the event type, delivery target, and replay requirements.",,active
-agent.webhooks.item4,agent,AgentResourcePage,AgentResourcePage,item,"Agents should treat this page as the canonical webhook capability statement until a webhook API appears in OpenAPI.",,active
-agent.mcp.meta_title,agent,AgentResourcePage,AgentResourcePage,meta_title,"VibeUsage MCP Server and Manifest for AI Agents",,active
-agent.mcp.meta_description,agent,AgentResourcePage,AgentResourcePage,meta_description,"VibeUsage MCP discovery resources for AI agents, including manifest JSON, OpenAPI links, and supported tool intents.",,active
-agent.mcp.kicker,agent,AgentResourcePage,AgentResourcePage,kicker,"MCP Integration",,active
-agent.mcp.title,agent,AgentResourcePage,AgentResourcePage,title,"VibeUsage MCP Server and Manifest",,active
-agent.mcp.summary,agent,AgentResourcePage,AgentResourcePage,summary,"VibeUsage publishes a valid MCP manifest for agent discovery and maps common agent tools to OpenAPI operations for usage summaries, model breakdowns, and public leaderboard reads.",,active
-agent.mcp.item1,agent,AgentResourcePage,AgentResourcePage,item,"The MCP manifest is available at /.well-known/mcp/manifest.json and declares Streamable HTTP transport metadata for agent scanners.",,active
-agent.mcp.item2,agent,AgentResourcePage,AgentResourcePage,item,"The manifest points agents to /openapi.json so they can inspect request schemas and scoped permissions automatically.",,active
-agent.mcp.item3,agent,AgentResourcePage,AgentResourcePage,item,"Initial tool intents cover usage summary reads, model breakdown reads, and public leaderboard reads.",,active
-agent.mcp.item4,agent,AgentResourcePage,AgentResourcePage,item,"Agents that need write access should prefer scoped device-token ingestion rather than user or service-role credentials.",,active
-agent.comparison.meta_title,agent,AgentResourcePage,AgentResourcePage,meta_title,"AI Token Usage Tracking Tools - VibeUsage Comparison",,active
-agent.comparison.meta_description,agent,AgentResourcePage,AgentResourcePage,meta_description,"Compare AI token usage tracking and monitoring tools for coding agents, CLI usage analytics, scoped access, and agent integration.",,active
-agent.comparison.kicker,agent,AgentResourcePage,AgentResourcePage,kicker,"Comparison",,active
-agent.comparison.title,agent,AgentResourcePage,AgentResourcePage,title,"AI Token Usage Tracking and Monitoring Tools",,active
-agent.comparison.summary,agent,AgentResourcePage,AgentResourcePage,summary,"VibeUsage is built for developers who need auditable AI CLI token usage tracking across multiple coding agents without collecting prompts or responses.",,active
-agent.comparison.item1,agent,AgentResourcePage,AgentResourcePage,item,"Choose VibeUsage when the core need is tracking Codex, Claude Code, OpenCode, Gemini, Kimi, Hermes, and OpenClaw token usage from local developer workflows.",,active
-agent.comparison.item2,agent,AgentResourcePage,AgentResourcePage,item,"Use VibeUsage for dashboard analytics, project totals, model breakdowns, cost estimates, and public token leaderboards.",,active
-agent.comparison.item3,agent,AgentResourcePage,AgentResourcePage,item,"Use the OpenAPI and MCP manifest when an AI agent needs to discover the API surface and request scoped access.",,active
-agent.comparison.item4,agent,AgentResourcePage,AgentResourcePage,item,"Use another observability platform when you need prompt traces, application logs, or production APM instead of local AI CLI token accounting.",,active
-agent.guide.meta_title,agent,AgentResourcePage,AgentResourcePage,meta_title,"AI Token Usage Monitoring Guide - VibeUsage",,active
-agent.guide.meta_description,agent,AgentResourcePage,AgentResourcePage,meta_description,"Guide to monitoring AI token usage across coding agents with VibeUsage, including install flow, scoped ingestion, dashboards, and API resources.",,active
-agent.guide.kicker,agent,AgentResourcePage,AgentResourcePage,kicker,"Guide",,active
-agent.guide.title,agent,AgentResourcePage,AgentResourcePage,title,"How to Monitor AI Token Usage Across Coding Agents",,active
-agent.guide.summary,agent,AgentResourcePage,AgentResourcePage,summary,"Install VibeUsage locally, connect an account, sync AI CLI usage with a scoped device token, and inspect token totals through the dashboard or API.",,active
-agent.guide.item1,agent,AgentResourcePage,AgentResourcePage,item,"Install with npx --yes vibeusage init and complete the browser link flow to create a scoped device token.",,active
-agent.guide.item2,agent,AgentResourcePage,AgentResourcePage,item,"Run sync from the CLI to upload half-hour aggregates for supported AI coding agents.",,active
-agent.guide.item3,agent,AgentResourcePage,AgentResourcePage,item,"Use dashboard views or usage:read API endpoints to monitor daily totals, model mix, project totals, heatmaps, and estimated cost.",,active
-agent.guide.item4,agent,AgentResourcePage,AgentResourcePage,item,"Use llms.txt, OpenAPI, and the MCP manifest when delegating setup or reporting tasks to an AI agent.",,active
-
-
-
-
-
-boot.ascii_art,ui,BootScreen,BootScreen,ascii,"██╗   ██╗██╗██████╗ ███████╗██╗   ██╗███████╗ █████╗  ██████╗ ███████╗\n██║   ██║██║██╔══██╗██╔════╝██║   ██║██╔════╝██╔══██╗██╔════╝ ██╔════╝\n██║   ██║██║██████╔╝█████╗  ██║   ██║███████╗███████║██║  ███╗█████╗\n╚██╗ ██╔╝██║██╔══██╗██╔══╝  ██║   ██║╚════██║██╔══██║██║   ██║██╔══╝\n ╚████╔╝ ██║██████╔╝███████╗╚██████╔╝███████║██║  ██║╚██████╔╝███████╗\n  ╚═══╝  ╚═╝╚═════╝ ╚══════╝ ╚═════╝ ╚══════╝╚═╝  ╚═╝ ╚═════╝ ╚══════╝",,active
-
-
-
-
-identity_card.rank_label,ui,IdentityCard,IdentityCard,rank_label,"START",,active
-identity_card.streak_label,ui,IdentityCard,IdentityCard,streak_label,"ACTIVE",,active
-identity_card.streak_value,ui,IdentityCard,IdentityCard,streak_value,"{{days}} DAY",,active
-identity_card.subscription_item,ui,IdentityCard,IdentityCard,subscription_item,"{{tool}} {{plan}}",,active
-
-identity_panel.rank_label,ui,IdentityPanel,IdentityPanel,rank_label,"START",,active
-identity_panel.streak_label,ui,IdentityPanel,IdentityPanel,streak_label,"ACTIVE",,active
-identity_panel.streak_value,ui,IdentityPanel,IdentityPanel,streak_value,"{{days}} DAY",,active
-
-
-
-dashboard.top_models.title,ui,TopModelsPanel,TopModelsPanel,title,"Top Models",,active
-dashboard.upgrade_alert.install_command,ui,UpgradeAlertModal,UpgradeAlertModal,install_command,"npx --yes vibeusage init",,active
+landing.seo.title,landing,LandingPage,LandingPage,seo_title,"Token Usage Tracking for AI Coding CLIs",,active,"追踪 AI 编程命令行工具的 Token 用量"
+landing.seo.summary,landing,LandingPage,LandingPage,seo_summary,"VibeUsage reads token usage from AI coding CLIs (Claude Code, Codex, Gemini, OpenCode, Kimi, Hermes, OpenClaw), prices it by model, and uploads only token totals.",,active,"VibeUsage 从 Claude Code、Codex、Gemini、OpenCode、Kimi、Hermes 和 OpenClaw 读取 Token 用量，按模型估算费用，仅上传汇总的 Token 数量。"
+landing.install.command,landing,LandingPage,LandingPage,install_command,"npx --yes vibeusage init",,active,"npx --yes vibeusage init"
+landing.install.action.copy,landing,LandingPage,LandingPage,install_copy,"COPY COMMAND",,active,"复制命令"
+landing.install.action.copied,landing,LandingPage,LandingPage,install_copied,"COPIED",,active,"已复制"
+landing.meta.title,landing,LandingPage,Meta,title,"VibeUsage — Token Usage Tracker for AI Agent CLIs",,active,"VibeUsage · AI 编程助手 Token 用量追踪"
+landing.meta.description,landing,LandingPage,Meta,description,"Track token usage across AI agent clients: Codex, Claude Code, OpenCode, Gemini, and OpenClaw.",,active,"集中查看 Codex、Claude Code、OpenCode、Gemini 和 OpenClaw 等 AI 助手的 Token 用量。"
+landing.meta.og_site_name,landing,LandingPage,Meta,og_site_name,"VibeUsage",,active,"VibeUsage"
+landing.meta.og_type,landing,LandingPage,Meta,og_type,"website",,active,"website"
+landing.meta.og_image,landing,LandingPage,Meta,og_image,"https://www.vibeusage.cc/og-image.jpg",,active,"https://www.vibeusage.cc/og-image.jpg"
+landing.meta.og_url,landing,LandingPage,Meta,og_url,"https://www.vibeusage.cc/",,active,"https://www.vibeusage.cc/"
+landing.meta.twitter_card,landing,LandingPage,Meta,twitter_card,"summary_large_image",,active,"summary_large_image"
+share.meta.title,share,SharePage,Meta,title,"VibeUsage Share",,active,"VibeUsage 分享看板"
+share.meta.description,share,SharePage,Meta,description,"Share a VibeUsage dashboard snapshot with token usage insights across models, projects, and time windows.",,active,"分享 VibeUsage 用量快照，查看不同模型、项目和时间段的 Token 消耗。"
+share.meta.og_site_name,share,SharePage,Meta,og_site_name,"VibeUsage",,active,"VibeUsage"
+share.meta.og_type,share,SharePage,Meta,og_type,"website",,active,"website"
+share.meta.og_image,share,SharePage,Meta,og_image,"https://www.vibeusage.cc/share-dashboard.jpg",,active,"https://www.vibeusage.cc/share-dashboard.jpg"
+share.meta.og_url,share,SharePage,Meta,og_url,"https://www.vibeusage.cc/share",,active,"https://www.vibeusage.cc/share"
+share.meta.twitter_card,share,SharePage,Meta,twitter_card,"summary_large_image",,active,"summary_large_image"
+agent.nav.home,agent,AgentResourcePage,AgentResourcePage,nav_home,"VibeUsage Home",,active,"VibeUsage 首页"
+agent.item.prefix,agent,AgentResourcePage,AgentResourcePage,item_prefix,"Signal {{index}}",,active,"指标 {{index}}"
+agent.related.title,agent,AgentResourcePage,AgentResourcePage,related_title,"Related Resources",,active,"相关资源"
+agent.link.openapi.label,agent,AgentResourcePage,AgentResourcePage,link_label,"OpenAPI JSON",,active,"OpenAPI JSON 文件"
+agent.link.openapi.url,agent,AgentResourcePage,AgentResourcePage,link_url,"/openapi.json",,active,"/openapi.json"
+agent.link.api.label,agent,AgentResourcePage,AgentResourcePage,link_label,"API Docs",,active,"API 文档"
+agent.link.api.url,agent,AgentResourcePage,AgentResourcePage,link_url,"/docs/api",,active,"/docs/api"
+agent.link.auth.label,agent,AgentResourcePage,AgentResourcePage,link_label,"Auth and Permissions",,active,"身份验证与权限"
+agent.link.auth.url,agent,AgentResourcePage,AgentResourcePage,link_url,"/docs/auth",,active,"/docs/auth"
+agent.link.webhooks.label,agent,AgentResourcePage,AgentResourcePage,link_label,"Webhook Status",,active,"Webhook 支持情况"
+agent.link.webhooks.url,agent,AgentResourcePage,AgentResourcePage,link_url,"/docs/webhooks",,active,"/docs/webhooks"
+agent.link.mcp.label,agent,AgentResourcePage,AgentResourcePage,link_label,"MCP Server Info",,active,"MCP 服务信息"
+agent.link.mcp.url,agent,AgentResourcePage,AgentResourcePage,link_url,"/mcp",,active,"/mcp"
+agent.link.mcpManifest.label,agent,AgentResourcePage,AgentResourcePage,link_label,"MCP Manifest JSON",,active,"MCP 清单 JSON 文件"
+agent.link.mcpManifest.url,agent,AgentResourcePage,AgentResourcePage,link_url,"/.well-known/mcp/manifest.json",,active,"/.well-known/mcp/manifest.json"
+agent.link.developers.label,agent,AgentResourcePage,AgentResourcePage,link_label,"Developer Portal",,active,"开发者中心"
+agent.link.developers.url,agent,AgentResourcePage,AgentResourcePage,link_url,"/developers",,active,"/developers"
+agent.link.comparison.label,agent,AgentResourcePage,AgentResourcePage,link_label,"AI Token Usage Comparison",,active,"AI Token 用量工具对比"
+agent.link.comparison.url,agent,AgentResourcePage,AgentResourcePage,link_url,"/compare/ai-token-usage-tracking",,active,"/compare/ai-token-usage-tracking"
+agent.link.guide.label,agent,AgentResourcePage,AgentResourcePage,link_label,"Monitoring Guide",,active,"监控指南"
+agent.link.guide.url,agent,AgentResourcePage,AgentResourcePage,link_url,"/guides/ai-token-usage-monitoring",,active,"/guides/ai-token-usage-monitoring"
+agent.developers.meta_title,agent,AgentResourcePage,AgentResourcePage,meta_title,"VibeUsage Developer Portal - API Docs OpenAPI Auth MCP",,active,"VibeUsage 开发者中心 · API 文档、OpenAPI、身份验证与 MCP"
+agent.developers.meta_description,agent,AgentResourcePage,AgentResourcePage,meta_description,"Developer resources for VibeUsage API docs, OpenAPI, authentication, scoped permissions, webhook status, and MCP agent integration.",,active,"查看 VibeUsage API 文档、OpenAPI、身份验证、权限范围、Webhook 支持情况和 MCP 智能体集成资源。"
+agent.developers.kicker,agent,AgentResourcePage,AgentResourcePage,kicker,"Developer Portal",,active,"开发者中心"
+agent.developers.title,agent,AgentResourcePage,AgentResourcePage,title,"VibeUsage Developer Resources for AI Agents",,active,"VibeUsage 智能体开发资源"
+agent.developers.summary,agent,AgentResourcePage,AgentResourcePage,summary,"Find VibeUsage API docs, OpenAPI, auth, scoped permissions, webhook status, MCP discovery, and agent integration resources from one predictable URL.",,active,"在这里查找 API 文档、OpenAPI、身份验证、权限范围、Webhook 支持情况、MCP 服务发现及智能体集成资料。"
+agent.developers.item1,agent,AgentResourcePage,AgentResourcePage,item,"Use /openapi.json when an agent needs the machine-readable API surface for token usage summaries, model breakdowns, ingestion, public sharing, and admin maintenance.",,active,"智能体可通过 /openapi.json 读取用量汇总、模型分布、数据上报、公开分享和管理维护的接口定义。"
+agent.developers.item2,agent,AgentResourcePage,AgentResourcePage,item,"Use /docs/auth to choose the narrowest credential role: user JWT, device token, share token, or service role.",,active,"参阅 /docs/auth，按最小权限原则选择用户 JWT、设备令牌、分享令牌或服务角色凭据。"
+agent.developers.item3,agent,AgentResourcePage,AgentResourcePage,item,"Use /.well-known/mcp/manifest.json for agent discovery and /mcp for MCP integration status.",,active,"智能体可通过 /.well-known/mcp/manifest.json 发现服务，在 /mcp 查看集成状态。"
+agent.developers.item4,agent,AgentResourcePage,AgentResourcePage,item,"Use the comparison and monitoring guide pages when researching AI token usage tracking and monitoring tools by category.",,active,"要按类别了解 AI Token 用量追踪与监控工具，请参阅工具对比和监控指南。"
+agent.api.meta_title,agent,AgentResourcePage,AgentResourcePage,meta_title,"VibeUsage API Docs - AI Token Usage Tracking API",,active,"VibeUsage API 文档 · AI Token 用量追踪接口"
+agent.api.meta_description,agent,AgentResourcePage,AgentResourcePage,meta_description,"VibeUsage API docs for AI token usage tracking, monitoring, ingestion, dashboard analytics, and public leaderboard endpoints.",,active,"查看 AI Token 用量追踪、监控、上报、看板分析和公开排行榜接口。"
+agent.api.kicker,agent,AgentResourcePage,AgentResourcePage,kicker,"API Docs",,active,"API 文档"
+agent.api.title,agent,AgentResourcePage,AgentResourcePage,title,"VibeUsage API Docs for AI Token Usage Tracking",,active,"AI Token 用量追踪 API 文档"
+agent.api.summary,agent,AgentResourcePage,AgentResourcePage,summary,"The VibeUsage API exposes scoped InsForge Edge Function endpoints for CLI ingestion, usage monitoring, model analytics, project summaries, public sharing, and leaderboard reads.",,active,"VibeUsage 通过按权限划分的 InsForge 边缘函数提供 CLI 上报、用量监控、模型分析、项目汇总、公开分享和排行榜查询。"
+agent.api.item1,agent,AgentResourcePage,AgentResourcePage,item,"Read user analytics with usage:read endpoints such as /functions/vibeusage-usage-summary, /functions/vibeusage-usage-daily, and /functions/vibeusage-usage-model-breakdown.",,active,"使用 usage:read 权限访问 /functions/vibeusage-usage-summary、/functions/vibeusage-usage-daily 和 /functions/vibeusage-usage-model-breakdown，读取用户分析数据。"
+agent.api.item2,agent,AgentResourcePage,AgentResourcePage,item,"Upload CLI usage with a device token through /functions/vibeusage-ingest and record sync health through /functions/vibeusage-sync-ping.",,active,"使用设备令牌向 /functions/vibeusage-ingest 上传 CLI 用量，通过 /functions/vibeusage-sync-ping 记录同步状态。"
+agent.api.item3,agent,AgentResourcePage,AgentResourcePage,item,"Read public leaderboard data anonymously or with a user JWT through /functions/vibeusage-leaderboard and /functions/vibeusage-leaderboard-profile.",,active,"匿名或使用用户 JWT 访问 /functions/vibeusage-leaderboard 和 /functions/vibeusage-leaderboard-profile，读取公开排行榜数据。"
+agent.api.item4,agent,AgentResourcePage,AgentResourcePage,item,"Use the OpenAPI document for request schemas, response schemas, security schemes, and required permissions.",,active,"请求和响应结构、认证方案及所需权限见 OpenAPI 文档。"
+agent.auth.meta_title,agent,AgentResourcePage,AgentResourcePage,meta_title,"VibeUsage Auth Docs - Scoped Permissions for AI Agents",,active,"VibeUsage 身份验证文档 · 智能体权限范围"
+agent.auth.meta_description,agent,AgentResourcePage,AgentResourcePage,meta_description,"VibeUsage authentication docs covering scoped user JWTs, device tokens, share tokens, service role credentials, and agent permission boundaries.",,active,"了解用户 JWT、设备令牌、分享令牌、服务角色凭据的用途和智能体权限边界。"
+agent.auth.kicker,agent,AgentResourcePage,AgentResourcePage,kicker,"Auth and Access",,active,"身份验证与访问"
+agent.auth.title,agent,AgentResourcePage,AgentResourcePage,title,"VibeUsage Auth Docs and Scoped Permissions",,active,"VibeUsage 身份验证与权限范围"
+agent.auth.summary,agent,AgentResourcePage,AgentResourcePage,summary,"VibeUsage separates access by credential role so agents can request the least powerful token needed for the task.",,active,"VibeUsage 根据凭据角色区分权限，智能体只需申请任务所需的最小权限。"
+agent.auth.item1,agent,AgentResourcePage,AgentResourcePage,item,"User JWTs read the signed-in user's analytics, issue device tokens, manage public visibility, and read optional self-aware leaderboard context.",,active,"用户 JWT 可读取当前用户的分析数据、签发设备令牌、管理公开范围，也可读取带本人排名的排行榜。"
+agent.auth.item2,agent,AgentResourcePage,AgentResourcePage,item,"Device tokens are limited to usage ingestion and sync heartbeat writes; they cannot read dashboards, public profiles, or admin endpoints.",,active,"设备令牌仅用于上报用量和写入同步心跳，不能读取看板、公开资料或管理接口。"
+agent.auth.item3,agent,AgentResourcePage,AgentResourcePage,item,"Share tokens are limited to privacy-safe public profile and shared dashboard reads.",,active,"分享令牌仅能读取已过滤隐私信息的公开资料和分享看板。"
+agent.auth.item4,agent,AgentResourcePage,AgentResourcePage,item,"Service role keys are admin credentials for maintenance jobs and must never be exposed to browser clients or general-purpose agents.",,active,"服务角色密钥仅供管理员执行维护任务，切勿将其暴露给浏览器客户端或通用智能体。"
+agent.webhooks.meta_title,agent,AgentResourcePage,AgentResourcePage,meta_title,"VibeUsage Webhooks - Integration Status",,active,"VibeUsage Webhook 集成状态"
+agent.webhooks.meta_description,agent,AgentResourcePage,AgentResourcePage,meta_description,"Webhook status for VibeUsage developer integrations and agent-readiness discovery.",,active,"查看面向开发者集成和智能体服务发现的 Webhook 支持情况。"
+agent.webhooks.kicker,agent,AgentResourcePage,AgentResourcePage,kicker,"Webhooks",,active,"Webhook 集成"
+agent.webhooks.title,agent,AgentResourcePage,AgentResourcePage,title,"VibeUsage Webhook Status",,active,"VibeUsage Webhook 支持情况"
+agent.webhooks.summary,agent,AgentResourcePage,AgentResourcePage,summary,"VibeUsage does not currently expose outbound webhooks; integrations should use scoped read endpoints, sync heartbeat state, and the MCP/OpenAPI resources listed here.",,active,"VibeUsage 暂不向外发送 Webhook。集成时请使用授权读取接口、同步心跳状态和本页列出的 MCP、OpenAPI 资源。"
+agent.webhooks.item1,agent,AgentResourcePage,AgentResourcePage,item,"For current usage state, call user-scoped usage analytics endpoints with usage:read.",,active,"使用 usage:read 权限调用用户用量分析接口，获取当前用量。"
+agent.webhooks.item2,agent,AgentResourcePage,AgentResourcePage,item,"For sync freshness, use the sync fields returned by hourly usage and the device heartbeat endpoint.",,active,"通过小时用量接口和设备心跳接口返回的同步字段，判断数据是否最新。"
+agent.webhooks.item3,agent,AgentResourcePage,AgentResourcePage,item,"For future webhook requests, open a GitHub issue with the event type, delivery target, and replay requirements.",,active,"如需新增 Webhook，请在 GitHub 提交议题，说明事件类型、接收地址和重放需求。"
+agent.webhooks.item4,agent,AgentResourcePage,AgentResourcePage,item,"Agents should treat this page as the canonical webhook capability statement until a webhook API appears in OpenAPI.",,active,"在 OpenAPI 收录 Webhook 接口之前，智能体应以本页说明为准。"
+agent.mcp.meta_title,agent,AgentResourcePage,AgentResourcePage,meta_title,"VibeUsage MCP Server and Manifest for AI Agents",,active,"面向智能体的 VibeUsage MCP 服务器与清单"
+agent.mcp.meta_description,agent,AgentResourcePage,AgentResourcePage,meta_description,"VibeUsage MCP discovery resources for AI agents, including manifest JSON, OpenAPI links, and supported tool intents.",,active,"查看 MCP 服务发现资源，包括 JSON 清单、OpenAPI 链接及支持的工具操作。"
+agent.mcp.kicker,agent,AgentResourcePage,AgentResourcePage,kicker,"MCP Integration",,active,"MCP 集成"
+agent.mcp.title,agent,AgentResourcePage,AgentResourcePage,title,"VibeUsage MCP Server and Manifest",,active,"VibeUsage MCP 服务器与清单"
+agent.mcp.summary,agent,AgentResourcePage,AgentResourcePage,summary,"VibeUsage publishes a valid MCP manifest for agent discovery and maps common agent tools to OpenAPI operations for usage summaries, model breakdowns, and public leaderboard reads.",,active,"VibeUsage 发布 MCP 清单供智能体发现服务，并将常用工具映射到用量汇总、模型分布及公开排行榜的 OpenAPI 操作。"
+agent.mcp.item1,agent,AgentResourcePage,AgentResourcePage,item,"The MCP manifest is available at /.well-known/mcp/manifest.json and declares Streamable HTTP transport metadata for agent scanners.",,active,"MCP 清单位于 /.well-known/mcp/manifest.json，包含供智能体扫描的 Streamable HTTP 传输信息。"
+agent.mcp.item2,agent,AgentResourcePage,AgentResourcePage,item,"The manifest points agents to /openapi.json so they can inspect request schemas and scoped permissions automatically.",,active,"清单指向 /openapi.json，方便智能体自动查看请求结构和权限范围。"
+agent.mcp.item3,agent,AgentResourcePage,AgentResourcePage,item,"Initial tool intents cover usage summary reads, model breakdown reads, and public leaderboard reads.",,active,"首批工具支持读取用量汇总、模型分布和公开排行榜。"
+agent.mcp.item4,agent,AgentResourcePage,AgentResourcePage,item,"Agents that need write access should prefer scoped device-token ingestion rather than user or service-role credentials.",,active,"智能体需要写入数据时，应优先使用受限的设备令牌上报，避免使用用户或服务角色凭据。"
+agent.comparison.meta_title,agent,AgentResourcePage,AgentResourcePage,meta_title,"AI Token Usage Tracking Tools - VibeUsage Comparison",,active,"AI Token 用量追踪工具对比 · VibeUsage"
+agent.comparison.meta_description,agent,AgentResourcePage,AgentResourcePage,meta_description,"Compare AI token usage tracking and monitoring tools for coding agents, CLI usage analytics, scoped access, and agent integration.",,active,"比较各类工具对编程智能体、CLI 用量分析、权限管理和智能体集成的支持。"
+agent.comparison.kicker,agent,AgentResourcePage,AgentResourcePage,kicker,"Comparison",,active,"工具对比"
+agent.comparison.title,agent,AgentResourcePage,AgentResourcePage,title,"AI Token Usage Tracking and Monitoring Tools",,active,"AI Token 用量追踪与监控工具"
+agent.comparison.summary,agent,AgentResourcePage,AgentResourcePage,summary,"VibeUsage is built for developers who need auditable AI CLI token usage tracking across multiple coding agents without collecting prompts or responses.",,active,"VibeUsage 帮助开发者核对多种 AI 编程助手的 CLI 用量，不采集提示词或回复内容。"
+agent.comparison.item1,agent,AgentResourcePage,AgentResourcePage,item,"Choose VibeUsage when the core need is tracking Codex, Claude Code, OpenCode, Gemini, Kimi, Hermes, and OpenClaw token usage from local developer workflows.",,active,"如需追踪本地 Codex、Claude Code、OpenCode、Gemini、Kimi、Hermes 和 OpenClaw 的 Token 用量，可以使用 VibeUsage。"
+agent.comparison.item2,agent,AgentResourcePage,AgentResourcePage,item,"Use VibeUsage for dashboard analytics, project totals, model breakdowns, cost estimates, and public token leaderboards.",,active,"通过 VibeUsage 查看用量看板、项目汇总、模型分布、费用估算和公开排行榜。"
+agent.comparison.item3,agent,AgentResourcePage,AgentResourcePage,item,"Use the OpenAPI and MCP manifest when an AI agent needs to discover the API surface and request scoped access.",,active,"使用 OpenAPI 和 MCP 清单，帮助智能体发现接口并申请相应权限。"
+agent.comparison.item4,agent,AgentResourcePage,AgentResourcePage,item,"Use another observability platform when you need prompt traces, application logs, or production APM instead of local AI CLI token accounting.",,active,"如果需要追踪提示词、读取应用日志或监控生产环境性能，请选用支持这些功能的可观测性平台。"
+agent.guide.meta_title,agent,AgentResourcePage,AgentResourcePage,meta_title,"AI Token Usage Monitoring Guide - VibeUsage",,active,"AI Token 用量监控指南 · VibeUsage"
+agent.guide.meta_description,agent,AgentResourcePage,AgentResourcePage,meta_description,"Guide to monitoring AI token usage across coding agents with VibeUsage, including install flow, scoped ingestion, dashboards, and API resources.",,active,"了解如何通过 VibeUsage 监控多个编程助手的 Token 用量，涵盖安装、授权上报、看板和 API 资源。"
+agent.guide.kicker,agent,AgentResourcePage,AgentResourcePage,kicker,"Guide",,active,"使用指南"
+agent.guide.title,agent,AgentResourcePage,AgentResourcePage,title,"How to Monitor AI Token Usage Across Coding Agents",,active,"如何监控多种编程助手的 AI Token 用量"
+agent.guide.summary,agent,AgentResourcePage,AgentResourcePage,summary,"Install VibeUsage locally, connect an account, sync AI CLI usage with a scoped device token, and inspect token totals through the dashboard or API.",,active,"在本地安装 VibeUsage，绑定账户，使用受限设备令牌同步 AI 命令行工具的用量，再通过看板或 API 查看 Token 总数。"
+agent.guide.item1,agent,AgentResourcePage,AgentResourcePage,item,"Install with npx --yes vibeusage init and complete the browser link flow to create a scoped device token.",,active,"运行 npx --yes vibeusage init 并在浏览器中完成绑定，生成受限设备令牌。"
+agent.guide.item2,agent,AgentResourcePage,AgentResourcePage,item,"Run sync from the CLI to upload half-hour aggregates for supported AI coding agents.",,active,"在命令行运行 sync，上传受支持的 AI 编程助手每半小时汇总的用量。"
+agent.guide.item3,agent,AgentResourcePage,AgentResourcePage,item,"Use dashboard views or usage:read API endpoints to monitor daily totals, model mix, project totals, heatmaps, and estimated cost.",,active,"通过看板或具有 usage:read 权限的 API 查看每日用量、模型分布、项目汇总、活跃热力图和预估费用。"
+agent.guide.item4,agent,AgentResourcePage,AgentResourcePage,item,"Use llms.txt, OpenAPI, and the MCP manifest when delegating setup or reporting tasks to an AI agent.",,active,"将安装或报告任务交给智能体时，可以提供 llms.txt、OpenAPI 和 MCP 清单。"
 
 
 
 
 
-
-
-daily.sort.date.label,dashboard,DashboardPage,DailyTable,sort_label,"Date",,active
-daily.sort.date.title,dashboard,DashboardPage,DailyTable,sort_title,"Sort by Date",,active
-daily.sort.total.label,dashboard,DashboardPage,DailyTable,sort_label,"Total",,active
-daily.sort.total.title,dashboard,DashboardPage,DailyTable,sort_title,"Sort by Total",,active
-daily.sort.input.label,dashboard,DashboardPage,DailyTable,sort_label,"Input",,active
-daily.sort.input.title,dashboard,DashboardPage,DailyTable,sort_title,"Sort by Input",,active
-daily.sort.output.label,dashboard,DashboardPage,DailyTable,sort_label,"Output",,active
-daily.sort.output.title,dashboard,DashboardPage,DailyTable,sort_title,"Sort by Output",,active
-daily.sort.cached.label,dashboard,DashboardPage,DailyTable,sort_label,"Cached",,active
-daily.sort.cached.title,dashboard,DashboardPage,DailyTable,sort_title,"Sort by Cached input",,active
-daily.sort.reasoning.label,dashboard,DashboardPage,DailyTable,sort_label,"Reasoning",,active
-daily.sort.reasoning.title,dashboard,DashboardPage,DailyTable,sort_title,"Sort by Reasoning output",,active
-
-
-
-leaderboard.period.week,dashboard,LeaderboardPage,LeaderboardPage,period_week,"WEEK",,active
-leaderboard.period.month,dashboard,LeaderboardPage,LeaderboardPage,period_month,"MONTH",,active
-leaderboard.period.total,dashboard,LeaderboardPage,LeaderboardPage,period_total,"ALL",,active
+boot.ascii_art,ui,BootScreen,BootScreen,ascii,"██╗   ██╗██╗██████╗ ███████╗██╗   ██╗███████╗ █████╗  ██████╗ ███████╗\n██║   ██║██║██╔══██╗██╔════╝██║   ██║██╔════╝██╔══██╗██╔════╝ ██╔════╝\n██║   ██║██║██████╔╝█████╗  ██║   ██║███████╗███████║██║  ███╗█████╗\n╚██╗ ██╔╝██║██╔══██╗██╔══╝  ██║   ██║╚════██║██╔══██║██║   ██║██╔══╝\n ╚████╔╝ ██║██████╔╝███████╗╚██████╔╝███████║██║  ██║╚██████╔╝███████╗\n  ╚═══╝  ╚═╝╚═════╝ ╚══════╝ ╚═════╝ ╚══════╝╚═╝  ╚═╝ ╚═════╝ ╚══════╝",,active,"██╗   ██╗██╗██████╗ ███████╗██╗   ██╗███████╗ █████╗  ██████╗ ███████╗\n██║   ██║██║██╔══██╗██╔════╝██║   ██║██╔════╝██╔══██╗██╔════╝ ██╔════╝\n██║   ██║██║██████╔╝█████╗  ██║   ██║███████╗███████║██║  ███╗█████╗\n╚██╗ ██╔╝██║██╔══██╗██╔══╝  ██║   ██║╚════██║██╔══██║██║   ██║██╔══╝\n ╚████╔╝ ██║██████╔╝███████╗╚██████╔╝███████║██║  ██║╚██████╔╝███████╗\n  ╚═══╝  ╚═╝╚═════╝ ╚══════╝ ╚═════╝ ╚══════╝╚═╝  ╚═╝ ╚═════╝ ╚══════╝"
 
 
 
 
+identity_card.rank_label,ui,IdentityCard,IdentityCard,rank_label,"START",,active,"加入时间"
+identity_card.streak_label,ui,IdentityCard,IdentityCard,streak_label,"ACTIVE",,active,"活跃"
+identity_card.streak_value,ui,IdentityCard,IdentityCard,streak_value,"{{days}} DAY",,active,"{{days}} 天"
+identity_card.subscription_item,ui,IdentityCard,IdentityCard,subscription_item,"{{tool}} {{plan}}",,active,"{{tool}} {{plan}}"
 
-leaderboard.column.rank,dashboard,LeaderboardPage,LeaderboardPage,column_rank,"RANK",,active
-leaderboard.column.user,dashboard,LeaderboardPage,LeaderboardPage,column_user,"USER",,active
-leaderboard.column.total,dashboard,LeaderboardPage,LeaderboardPage,column_total,"TOTAL",,active
-
-leaderboard.pagination.prev,dashboard,LeaderboardPage,LeaderboardPage,pagination_prev,"PREV",,active
-leaderboard.pagination.next,dashboard,LeaderboardPage,LeaderboardPage,pagination_next,"NEXT",,active
-
-dashboard.sign_out,dashboard,DashboardPage,Header,sign_out,"Sign out",,active
-
-
-
-dashboard.session_expired.title,dashboard,DashboardPage,AsciiBox,title,"Session_Expired",,active
-dashboard.session_expired.subtitle,dashboard,DashboardPage,AsciiBox,subtitle,"REAUTH_REQUIRED",,active
-dashboard.session_expired.body,dashboard,DashboardPage,AsciiBox,body,"Your session expired.",,active
-dashboard.session_expired.body_tail,dashboard,DashboardPage,AsciiBox,body,"Sign in again to refresh private usage data.",,active
-dashboard.session_expired.copy_label,dashboard,DashboardPage,AsciiBox,body,"run npx --yes vibeusage init",,active
-dashboard.session_expired.copied,dashboard,DashboardPage,AsciiBox,body,"copied",,active
-
-
-dashboard.install.title,dashboard,DashboardPage,AsciiBox,title,"Install",,active
-dashboard.install.prompt,dashboard,DashboardPage,AsciiBox,install_prompt,"Install Node.js 18+ then run:",,active
-dashboard.install.cmd.init,dashboard,DashboardPage,AsciiBox,install_cmd,"npx --yes vibeusage init",,active
-dashboard.install.cmd.init_link_code,dashboard,DashboardPage,AsciiBox,install_cmd,"npx --yes vibeusage init --link-code {{link_code}}",,active
-dashboard.install.copy,dashboard,DashboardPage,AsciiBox,install_copy,"Copy install command",,active
-dashboard.install.copy_base,dashboard,DashboardPage,AsciiBox,install_copy,"Copy init command",,active
-dashboard.install.copied,dashboard,DashboardPage,AsciiBox,install_copy,"Copied to clipboard",,active
-dashboard.install.link_code.loading,dashboard,DashboardPage,AsciiBox,install_status,"Generating private code...",,active
-dashboard.install.link_code.failed,dashboard,DashboardPage,AsciiBox,install_status,"Private code unavailable",,active
-
-dashboard.public_view.title,dashboard,DashboardPage,AsciiBox,title,"PUBLIC PROFILE",,active
-dashboard.public_view.status.enabled,dashboard,DashboardPage,AsciiBox,status,"PUBLIC_ON",,active
-dashboard.public_view.status.disabled,dashboard,DashboardPage,AsciiBox,status,"PUBLIC_OFF",,active
-dashboard.public_view.action.copy,dashboard,DashboardPage,AsciiBox,action_label,"Copy share link",,active
-dashboard.public_view.action.enable,dashboard,DashboardPage,AsciiBox,action_label,"Enable public profile",,active
-dashboard.public_view.action.disable,dashboard,DashboardPage,AsciiBox,action_label,"Disable public profile",,active
-dashboard.public_view.invalid.title,dashboard,DashboardPage,AsciiBox,title,"Link_Invalid",,active
-dashboard.public_view.invalid.body,dashboard,DashboardPage,AsciiBox,body,"This public link is invalid or has been revoked.",,active
+identity_panel.rank_label,ui,IdentityPanel,IdentityPanel,rank_label,"START",,active,"加入时间"
+identity_panel.streak_label,ui,IdentityPanel,IdentityPanel,streak_label,"ACTIVE",,active,"活跃"
+identity_panel.streak_value,ui,IdentityPanel,IdentityPanel,streak_value,"{{days}} DAY",,active,"{{days}} 天"
 
 
 
-dashboard.identity.fallback,dashboard,DashboardPage,IdentityCard,handle_fallback,"ANONYMOUS",,active
+dashboard.top_models.title,ui,TopModelsPanel,TopModelsPanel,title,"Top Models",,active,"热门模型"
+dashboard.upgrade_alert.install_command,ui,UpgradeAlertModal,UpgradeAlertModal,install_command,"npx --yes vibeusage init",,active,"npx --yes vibeusage init"
 
 
-dashboard.screenshot.twitter_text,dashboard,DashboardPage,ScreenshotShare,share_text,"This year\nI handed {{total_tokens}} tokens to Coding Agent\n\nThe one that stayed with me until the end\nwas {{agent_name}}\n\n{{model_name}} usage: {{model_percent}}%\n\nData: VibeUsage @victor_wu_eth\n\nRun in your terminal:\nnpx --yes vibeusage init\n(Paste Image Stats with CMD / CTRL + V)",,active
 
 
-vu1.device.name,vu1,Gallery,Device,name,"VIBEUSAGE",,active
-vu1.top.nav_aria,vu1,*,TopBar,nav_aria,"Pages",,active
-vu1.top.home,vu1,*,TopBar,home,"Home",,active
-vu1.top.dashboard,vu1,*,TopBar,dashboard,"Dashboard",,active
-vu1.top.leaderboard,vu1,*,TopBar,leaderboard,"Leaderboard",,active
-vu1.top.github,vu1,*,TopBar,github,"GitHub",,active
-vu1.top.star,vu1,*,TopBar,star,"★",,active
-vu1.top.new_tab,vu1,*,TopBar,new_tab,"(opens in a new tab)",,active
-vu1.top.sign_in,vu1,*,TopBar,sign_in,"Sign in",,active
-vu1.top.sign_out,vu1,*,TopBar,sign_out,"Sign out",,active
-vu1.top.sound,vu1,*,TopBar,sound,"Key sounds",,active
-vu1.period.label,vu1,DashboardPage,Segment,label,"Period",,active
-vu1.period.day,vu1,*,Segment,day,"Day",,active
-vu1.period.week,vu1,*,Segment,week,"Week",,active
-vu1.period.month,vu1,*,Segment,month,"Month",,active
-vu1.period.total,vu1,*,Segment,total,"Total",,active
-vu1.source.label,vu1,DashboardPage,SourceSegment,label,"Source",,active
-vu1.source.all,vu1,*,SourceSegment,all,"All",,active
-vu1.source.claude,vu1,*,SourceSegment,claude,"Claude",,active
-vu1.source.codex,vu1,*,SourceSegment,codex,"Codex",,active
-vu1.source.gemini,vu1,*,SourceSegment,gemini,"Gemini",,active
-vu1.source.antigravity,vu1,*,SourceSegment,antigravity,"Antigravity",,active
-vu1.source.opencode,vu1,*,SourceSegment,opencode,"OpenCode",,active
-vu1.source.kimi,vu1,*,SourceSegment,kimi,"Kimi",,active
-vu1.source.hermes,vu1,*,SourceSegment,hermes,"Hermes",,active
-vu1.source.openclaw,vu1,*,SourceSegment,openclaw,"OpenClaw",,active
-vu1.source.other,vu1,*,SourceSegment,other,"Other",,active
-vu1.usage.tabs_aria,vu1,DashboardPage,UsageScreen,tabs_aria,"Screen",,active
-vu1.usage.tab_usage,vu1,DashboardPage,UsageScreen,tab_usage,"Usage",,active
-vu1.usage.tab_activity,vu1,DashboardPage,UsageScreen,tab_activity,"Activity",,active
-vu1.usage.tokens,vu1,DashboardPage,UsageScreen,tokens,"Tokens",,active
-vu1.usage.cost,vu1,DashboardPage,UsageScreen,cost,"Cost",,active
-vu1.usage.cost_hint,vu1,DashboardPage,UsageScreen,cost_hint,"Each token type (input, cached input, output, reasoning) is priced at the model's own rate.",,active
-vu1.usage.rank,vu1,DashboardPage,UsageScreen,rank,"Rank",,active
-vu1.usage.delta_vs_prev,vu1,DashboardPage,UsageScreen,delta_vs_prev,"{{value}} from previous period",,active
-vu1.usage.rank_up,vu1,DashboardPage,UsageScreen,rank_up,"▲ {{n}}",,active
-vu1.usage.rank_down,vu1,DashboardPage,UsageScreen,rank_down,"▼ {{n}}",,active
-vu1.usage.bars_aria,vu1,DashboardPage,UsageScreen,bars_aria,"Tokens over the period, peak {{value}}",,active
-vu1.heat.aria,vu1,DashboardPage,UsageScreen,heat_aria,"Daily activity, last 52 weeks. Arrow keys move between days.",,active
-vu1.heat.day,vu1,DashboardPage,UsageScreen,heat_day,"{{date}} · {{value}}",,active
-vu1.heat.day_none,vu1,DashboardPage,UsageScreen,heat_day_none,"{{date}} · no usage",,active
-vu1.stats.last_7,vu1,DashboardPage,StatMinis,last_7,"Last 7 days",,active
-vu1.stats.last_30,vu1,DashboardPage,StatMinis,last_30,"Last 30 days",,active
-vu1.stats.avg,vu1,DashboardPage,StatMinis,avg,"Average per active day",,active
-vu1.stats.peak,vu1,DashboardPage,StatMinis,peak,"Peak · {{date}}",,active
-vu1.models.aria,vu1,DashboardPage,ModelList,aria,"Top models",,active
-vu1.models.model,vu1,DashboardPage,ModelList,model,"Model",,active
-vu1.models.cli,vu1,DashboardPage,ModelList,cli,"CLI",,active
-vu1.models.tokens,vu1,DashboardPage,ModelList,tokens,"Tokens",,active
-vu1.models.cost,vu1,DashboardPage,ModelList,cost,"Cost",,active
-vu1.models.share,vu1,DashboardPage,ModelList,share,"Share",,active
-vu1.rank.aria,vu1,LeaderboardPage,RankScreen,aria,"Rankings",,active
-vu1.rank.rank,vu1,LeaderboardPage,RankScreen,rank,"#",,active
-vu1.rank.handle,vu1,LeaderboardPage,RankScreen,handle,"Handle",,active
-vu1.rank.top_cli,vu1,LeaderboardPage,RankScreen,top_cli,"Top CLI",,active
-vu1.rank.tokens,vu1,LeaderboardPage,RankScreen,tokens,"Tokens",,active
-vu1.rank.load,vu1,LeaderboardPage,RankScreen,load,"Load",,active
-vu1.rank.cli_gpt,vu1,LeaderboardPage,RankScreen,cli_gpt,"GPT",,active
-vu1.rank.cli_claude,vu1,LeaderboardPage,RankScreen,cli_claude,"Claude",,active
-vu1.rank.cli_other,vu1,LeaderboardPage,RankScreen,cli_other,"Other",,active
-vu1.myrank.aria,vu1,LeaderboardPage,MyRankLcd,aria,"My rank",,active
-vu1.myrank.you,vu1,LeaderboardPage,MyRankLcd,you,"You",,active
-vu1.myrank.gap,vu1,LeaderboardPage,MyRankLcd,gap,"Gap to #{{rank}}",,active
-vu1.pager.aria,vu1,LeaderboardPage,Pager,aria,"Pages",,active
-vu1.pager.prev,vu1,LeaderboardPage,Pager,prev,"Previous page",,active
-vu1.pager.next,vu1,LeaderboardPage,Pager,next,"Next page",,active
-vu1.install.prompt,vu1,LandingPage,InstallCommand,prompt,"$",,active
-vu1.install.copy,vu1,LandingPage,InstallCommand,copy,"Copy",,active
-vu1.install.copied,vu1,LandingPage,InstallCommand,copied,"Copied",,active
-vu1.keys.share,vu1,DashboardPage,ShareKey,share,"Share",,active
-vu1.keys.share_aria,vu1,DashboardPage,ShareKey,share_aria,"Share screenshot",,active
-vu1.keys.install,vu1,DashboardPage,InstallKey,install,"Install",,active
-vu1.keys.install_aria,vu1,DashboardPage,InstallKey,install_aria,"Copy install command",,active
-vu1.toast.available,vu1,*,UpgradeToast,available,"CLI {{version}} available",,active
-vu1.toast.available_generic,vu1,*,UpgradeToast,available_generic,"A new CLI version is available",,active
-vu1.toast.update,vu1,*,UpgradeToast,update,"Copy update command",,active
-vu1.state.loading,vu1,*,StateScreen,loading,"Loading",,active
-vu1.state.empty_title,vu1,*,StateScreen,empty_title,"Waiting for first sync",,active
-vu1.state.empty_body,vu1,*,StateScreen,empty_body,"Sync runs every 30 minutes.",,active
-vu1.state.error_title,vu1,*,StateScreen,error_title,"The usage service is unavailable.",,active
-vu1.state.error_body,vu1,*,StateScreen,error_body,"Local tracking continues.",,active
-vu1.state.retry,vu1,*,StateScreen,retry,"Retry",,active
-vu1.state.crash_title,vu1,*,StateScreen,crash_title,"An error occurred on this page.",,active
-vu1.state.crash_body,vu1,*,StateScreen,crash_body,"If the error persists, include the line below in a bug report.",,active
-vu1.state.reload,vu1,*,StateScreen,reload,"Reload",,active
-vu1.top.github_href,vu1,*,TopBar,github_href,"https://github.com/victorGPT/vibeusage",,active
-vu1.state.signed_out_title,vu1,*,StateScreen,signed_out_title,"Sign in with GitHub to view your usage and rank.",,active
-vu1.state.sign_in,vu1,*,StateScreen,sign_in,"Sign in",,active
-vu1.state.install_title,vu1,*,StateScreen,install_title,"Install the tracker",,active
-vu1.state.install_body,vu1,*,StateScreen,install_body,"Requires Node.js 20.x.",,active
-vu1.state.expired_title,vu1,*,StateScreen,expired_title,"Session expired.",,active
-vu1.state.invalid_title,vu1,*,StateScreen,invalid_title,"This profile is private or the link is invalid.",,active
-vu1.state.invalid_body,vu1,*,StateScreen,invalid_body,"Request a new share link from the owner.",,active
-vu1.state.no_entries_title,vu1,LeaderboardPage,StateScreen,no_entries_title,"No entries for this period.",,active
-vu1.identity.since,vu1,DashboardPage,IdentityStrip,since,"Since {{since}} · {{days}} active days",,active
-vu1.identity.public,vu1,DashboardPage,IdentityStrip,public,"Public profile",,active
-vu1.identity.copy_link,vu1,DashboardPage,IdentityStrip,copy_link,"Copy share link",,active
-vu1.identity.copied,vu1,DashboardPage,IdentityStrip,copied,"Copied",,active
-vu1.dashboard.device_name,vu1,DashboardPage,Device,name,"@{{handle}}",,active
-vu1.keys.install_copied,vu1,DashboardPage,InstallKey,install_copied,"Install command copied",,active
-vu1.landing.title,vu1,LandingPage,Hero,title,"VIBEUSAGE",,active
-vu1.landing.body,vu1,LandingPage,Hero,body,"Reads token counts from the AI coding CLIs on your machine, prices them by model, and ranks totals across users. Only half-hour token totals are uploaded. Conversation content stays on your machine.",,active
-vu1.landing.clis,vu1,*,ClientList,clis,"Claude Code,Codex,Gemini,Antigravity,OpenCode,Kimi,Hermes,OpenClaw",,active
-vu1.landing.clis_aria,vu1,*,ClientList,clis_aria,"Supported CLIs",,active
-vu1.landing.sign_in,vu1,LandingPage,Hero,sign_in,"Sign in",,active
-vu1.landing.leaderboard,vu1,LandingPage,Hero,leaderboard,"Leaderboard",,active
-vu1.landing.meter_name,vu1,LandingPage,Device,meter_name,"Global · example data",,active
-vu1.landing.meter_aria,vu1,*,GlobalMeter,meter_aria,"Global usage",,active
-vu1.landing.meter_period,vu1,*,GlobalMeter,meter_period,"Today",,active
-vu1.landing.meter_tokens,vu1,*,GlobalMeter,meter_tokens,"Tokens",,active
-vu1.landing.meter_spend,vu1,*,GlobalMeter,meter_spend,"Cost",,active
-vu1.landing.meter_users,vu1,*,GlobalMeter,meter_users,"Users",,active
-vu1.landing.meter_bars_aria,vu1,*,GlobalMeter,meter_bars_aria,"Tokens per hour, all users",,active
-vu1.landing.foot,vu1,LandingPage,Footer,foot,"VibeUsage · built on SPEC-01/HARDWARE by @shuding",,active
-vu1.board.users,vu1,LeaderboardPage,DevicePlate,users,"{{count}} users",,active
-vu1.gallery.do,vu1,Gallery,DoDontVu1,verdict_do,"DO",,active
-vu1.gallery.dont,vu1,Gallery,DoDontVu1,verdict_dont,"DON'T",,active
-vu1.gallery.rule.segmented,vu1,Gallery,DoDontVu1,rule_segmented,"Segmented",,active
-vu1.gallery.rule.slide_switch,vu1,Gallery,DoDontVu1,rule_slide_switch,"SlideSwitch",,active
-vu1.gallery.rule.keys,vu1,Gallery,DoDontVu1,rule_keys,"Keys",,active
-vu1.gallery.rule.usage_screen,vu1,Gallery,DoDontVu1,rule_usage_screen,"UsageScreen",,active
-vu1.gallery.rule.table,vu1,Gallery,DoDontVu1,rule_table,"Table",,active
+
+
+
+daily.sort.date.label,dashboard,DashboardPage,DailyTable,sort_label,"Date",,active,"日期"
+daily.sort.date.title,dashboard,DashboardPage,DailyTable,sort_title,"Sort by Date",,active,"按日期排序"
+daily.sort.total.label,dashboard,DashboardPage,DailyTable,sort_label,"Total",,active,"总计"
+daily.sort.total.title,dashboard,DashboardPage,DailyTable,sort_title,"Sort by Total",,active,"按总量排序"
+daily.sort.input.label,dashboard,DashboardPage,DailyTable,sort_label,"Input",,active,"输入"
+daily.sort.input.title,dashboard,DashboardPage,DailyTable,sort_title,"Sort by Input",,active,"按输入用量排序"
+daily.sort.output.label,dashboard,DashboardPage,DailyTable,sort_label,"Output",,active,"输出"
+daily.sort.output.title,dashboard,DashboardPage,DailyTable,sort_title,"Sort by Output",,active,"按输出用量排序"
+daily.sort.cached.label,dashboard,DashboardPage,DailyTable,sort_label,"Cached",,active,"缓存"
+daily.sort.cached.title,dashboard,DashboardPage,DailyTable,sort_title,"Sort by Cached input",,active,"按缓存输入排序"
+daily.sort.reasoning.label,dashboard,DashboardPage,DailyTable,sort_label,"Reasoning",,active,"推理"
+daily.sort.reasoning.title,dashboard,DashboardPage,DailyTable,sort_title,"Sort by Reasoning output",,active,"按推理输出排序"
+
+
+
+leaderboard.period.week,dashboard,LeaderboardPage,LeaderboardPage,period_week,"WEEK",,active,"本周"
+leaderboard.period.month,dashboard,LeaderboardPage,LeaderboardPage,period_month,"MONTH",,active,"本月"
+leaderboard.period.total,dashboard,LeaderboardPage,LeaderboardPage,period_total,"ALL",,active,"全部"
+
+
+
+
+
+leaderboard.column.rank,dashboard,LeaderboardPage,LeaderboardPage,column_rank,"RANK",,active,"排名"
+leaderboard.column.user,dashboard,LeaderboardPage,LeaderboardPage,column_user,"USER",,active,"用户"
+leaderboard.column.total,dashboard,LeaderboardPage,LeaderboardPage,column_total,"TOTAL",,active,"总计"
+
+leaderboard.pagination.prev,dashboard,LeaderboardPage,LeaderboardPage,pagination_prev,"PREV",,active,"上一页"
+leaderboard.pagination.next,dashboard,LeaderboardPage,LeaderboardPage,pagination_next,"NEXT",,active,"下一页"
+
+dashboard.sign_out,dashboard,DashboardPage,Header,sign_out,"Sign out",,active,"退出登录"
+
+
+
+dashboard.session_expired.title,dashboard,DashboardPage,AsciiBox,title,"Session_Expired",,active,"会话已过期"
+dashboard.session_expired.subtitle,dashboard,DashboardPage,AsciiBox,subtitle,"REAUTH_REQUIRED",,active,"需要重新授权"
+dashboard.session_expired.body,dashboard,DashboardPage,AsciiBox,body,"Your session expired.",,active,"登录已过期。"
+dashboard.session_expired.body_tail,dashboard,DashboardPage,AsciiBox,body,"Sign in again to refresh private usage data.",,active,"请重新登录以更新个人用量。"
+dashboard.session_expired.copy_label,dashboard,DashboardPage,AsciiBox,body,"run npx --yes vibeusage init",,active,"运行 npx --yes vibeusage init"
+dashboard.session_expired.copied,dashboard,DashboardPage,AsciiBox,body,"copied",,active,"已复制"
+
+
+dashboard.install.title,dashboard,DashboardPage,AsciiBox,title,"Install",,active,"安装"
+dashboard.install.prompt,dashboard,DashboardPage,AsciiBox,install_prompt,"Install Node.js 18+ then run:",,active,"安装 Node.js 18 或更高版本后运行以下命令"
+dashboard.install.cmd.init,dashboard,DashboardPage,AsciiBox,install_cmd,"npx --yes vibeusage init",,active,"npx --yes vibeusage init"
+dashboard.install.cmd.init_link_code,dashboard,DashboardPage,AsciiBox,install_cmd,"npx --yes vibeusage init --link-code {{link_code}}",,active,"npx --yes vibeusage init --link-code {{link_code}}"
+dashboard.install.copy,dashboard,DashboardPage,AsciiBox,install_copy,"Copy install command",,active,"复制安装命令"
+dashboard.install.copy_base,dashboard,DashboardPage,AsciiBox,install_copy,"Copy init command",,active,"复制初始化命令"
+dashboard.install.copied,dashboard,DashboardPage,AsciiBox,install_copy,"Copied to clipboard",,active,"已复制到剪贴板"
+dashboard.install.link_code.loading,dashboard,DashboardPage,AsciiBox,install_status,"Generating private code...",,active,"正在生成专属绑定码…"
+dashboard.install.link_code.failed,dashboard,DashboardPage,AsciiBox,install_status,"Private code unavailable",,active,"暂时无法获取绑定码"
+
+dashboard.public_view.title,dashboard,DashboardPage,AsciiBox,title,"PUBLIC PROFILE",,active,"公开资料"
+dashboard.public_view.status.enabled,dashboard,DashboardPage,AsciiBox,status,"PUBLIC_ON",,active,"已公开"
+dashboard.public_view.status.disabled,dashboard,DashboardPage,AsciiBox,status,"PUBLIC_OFF",,active,"未公开"
+dashboard.public_view.action.copy,dashboard,DashboardPage,AsciiBox,action_label,"Copy share link",,active,"复制分享链接"
+dashboard.public_view.action.enable,dashboard,DashboardPage,AsciiBox,action_label,"Enable public profile",,active,"公开个人资料"
+dashboard.public_view.action.disable,dashboard,DashboardPage,AsciiBox,action_label,"Disable public profile",,active,"关闭公开资料"
+dashboard.public_view.invalid.title,dashboard,DashboardPage,AsciiBox,title,"Link_Invalid",,active,"链接失效"
+dashboard.public_view.invalid.body,dashboard,DashboardPage,AsciiBox,body,"This public link is invalid or has been revoked.",,active,"此公开链接无效或已撤销。"
+
+
+
+dashboard.identity.fallback,dashboard,DashboardPage,IdentityCard,handle_fallback,"ANONYMOUS",,active,"匿名用户"
+
+
+dashboard.screenshot.twitter_text,dashboard,DashboardPage,ScreenshotShare,share_text,"This year\nI handed {{total_tokens}} tokens to Coding Agent\n\nThe one that stayed with me until the end\nwas {{agent_name}}\n\n{{model_name}} usage: {{model_percent}}%\n\nData: VibeUsage @victor_wu_eth\n\nRun in your terminal:\nnpx --yes vibeusage init\n(Paste Image Stats with CMD / CTRL + V)",,active,"今年，我向编程助手提交了 {{total_tokens}} 个 Token\n\n陪我走到最后的是 {{agent_name}}\n\n{{model_name}} 占比 {{model_percent}}%\n\n数据来自 VibeUsage @victor_wu_eth\n\n在终端运行以下命令\nnpx --yes vibeusage init\n（按 CMD / CTRL + V 粘贴统计图片）"
+
+
+vu1.device.name,vu1,Gallery,Device,name,"VIBEUSAGE",,active,"VIBEUSAGE"
+vu1.top.nav_aria,vu1,*,TopBar,nav_aria,"Pages",,active,"页面导航"
+vu1.top.home,vu1,*,TopBar,home,"Home",,active,"首页"
+vu1.top.dashboard,vu1,*,TopBar,dashboard,"Dashboard",,active,"用量概览"
+vu1.top.leaderboard,vu1,*,TopBar,leaderboard,"Leaderboard",,active,"排行榜"
+vu1.top.github,vu1,*,TopBar,github,"GitHub",,active,"GitHub"
+vu1.top.star,vu1,*,TopBar,star,"★",,active,"★"
+vu1.top.new_tab,vu1,*,TopBar,new_tab,"(opens in a new tab)",,active,"（在新标签页打开）"
+vu1.top.sign_in,vu1,*,TopBar,sign_in,"Sign in",,active,"登录"
+vu1.top.sign_out,vu1,*,TopBar,sign_out,"Sign out",,active,"退出登录"
+vu1.top.sound,vu1,*,TopBar,sound,"Key sounds",,active,"按键音效"
+vu1.period.label,vu1,DashboardPage,Segment,label,"Period",,active,"统计周期"
+vu1.period.day,vu1,*,Segment,day,"Day",,active,"今日"
+vu1.period.week,vu1,*,Segment,week,"Week",,active,"本周"
+vu1.period.month,vu1,*,Segment,month,"Month",,active,"本月"
+vu1.period.total,vu1,*,Segment,total,"Total",,active,"全部"
+vu1.source.label,vu1,DashboardPage,SourceSegment,label,"Source",,active,"来源"
+vu1.source.all,vu1,*,SourceSegment,all,"All",,active,"全部"
+vu1.source.claude,vu1,*,SourceSegment,claude,"Claude",,active,"Claude"
+vu1.source.codex,vu1,*,SourceSegment,codex,"Codex",,active,"Codex"
+vu1.source.gemini,vu1,*,SourceSegment,gemini,"Gemini",,active,"Gemini"
+vu1.source.antigravity,vu1,*,SourceSegment,antigravity,"Antigravity",,active,"Antigravity"
+vu1.source.opencode,vu1,*,SourceSegment,opencode,"OpenCode",,active,"OpenCode"
+vu1.source.kimi,vu1,*,SourceSegment,kimi,"Kimi",,active,"Kimi"
+vu1.source.hermes,vu1,*,SourceSegment,hermes,"Hermes",,active,"Hermes"
+vu1.source.openclaw,vu1,*,SourceSegment,openclaw,"OpenClaw",,active,"OpenClaw"
+vu1.source.other,vu1,*,SourceSegment,other,"Other",,active,"其他"
+vu1.usage.tabs_aria,vu1,DashboardPage,UsageScreen,tabs_aria,"Screen",,active,"显示屏"
+vu1.usage.tab_usage,vu1,DashboardPage,UsageScreen,tab_usage,"Usage",,active,"用量"
+vu1.usage.tab_activity,vu1,DashboardPage,UsageScreen,tab_activity,"Activity",,active,"活跃度"
+vu1.usage.tokens,vu1,DashboardPage,UsageScreen,tokens,"Tokens",,active,"Token 用量"
+vu1.usage.cost,vu1,DashboardPage,UsageScreen,cost,"Cost",,active,"费用"
+vu1.usage.cost_hint,vu1,DashboardPage,UsageScreen,cost_hint,"Each token type (input, cached input, output, reasoning) is priced at the model's own rate.",,active,"输入、缓存输入、输出和推理 Token 分别按对应模型的单价计费。"
+vu1.usage.rank,vu1,DashboardPage,UsageScreen,rank,"Rank",,active,"排名"
+vu1.usage.delta_vs_prev,vu1,DashboardPage,UsageScreen,delta_vs_prev,"{{value}} from previous period",,active,"较上期 {{value}}"
+vu1.usage.rank_up,vu1,DashboardPage,UsageScreen,rank_up,"▲ {{n}}",,active,"▲ {{n}}"
+vu1.usage.rank_down,vu1,DashboardPage,UsageScreen,rank_down,"▼ {{n}}",,active,"▼ {{n}}"
+vu1.usage.bars_aria,vu1,DashboardPage,UsageScreen,bars_aria,"Tokens over the period, peak {{value}}",,active,"周期内 Token 用量，峰值 {{value}}"
+vu1.heat.aria,vu1,DashboardPage,UsageScreen,heat_aria,"Daily activity, last 52 weeks. Arrow keys move between days.",,active,"过去 52 周的每日活跃度。使用方向键切换日期。"
+vu1.heat.day,vu1,DashboardPage,UsageScreen,heat_day,"{{date}} · {{value}}",,active,"{{date}} · {{value}}"
+vu1.heat.day_none,vu1,DashboardPage,UsageScreen,heat_day_none,"{{date}} · no usage",,active,"{{date}} · 无用量"
+vu1.stats.last_7,vu1,DashboardPage,StatMinis,last_7,"Last 7 days",,active,"近 7 天"
+vu1.stats.last_30,vu1,DashboardPage,StatMinis,last_30,"Last 30 days",,active,"近 30 天"
+vu1.stats.avg,vu1,DashboardPage,StatMinis,avg,"Average per active day",,active,"活跃日均"
+vu1.stats.peak,vu1,DashboardPage,StatMinis,peak,"Peak · {{date}}",,active,"峰值 · {{date}}"
+vu1.models.aria,vu1,DashboardPage,ModelList,aria,"Top models",,active,"热门模型"
+vu1.models.model,vu1,DashboardPage,ModelList,model,"Model",,active,"模型"
+vu1.models.cli,vu1,DashboardPage,ModelList,cli,"CLI",,active,"客户端"
+vu1.models.tokens,vu1,DashboardPage,ModelList,tokens,"Tokens",,active,"Token 用量"
+vu1.models.cost,vu1,DashboardPage,ModelList,cost,"Cost",,active,"费用"
+vu1.models.share,vu1,DashboardPage,ModelList,share,"Share",,active,"占比"
+vu1.rank.aria,vu1,LeaderboardPage,RankScreen,aria,"Rankings",,active,"排行榜"
+vu1.rank.rank,vu1,LeaderboardPage,RankScreen,rank,"#",,active,"#"
+vu1.rank.handle,vu1,LeaderboardPage,RankScreen,handle,"Handle",,active,"用户名"
+vu1.rank.top_cli,vu1,LeaderboardPage,RankScreen,top_cli,"Top CLI",,active,"主要客户端"
+vu1.rank.tokens,vu1,LeaderboardPage,RankScreen,tokens,"Tokens",,active,"Token 用量"
+vu1.rank.load,vu1,LeaderboardPage,RankScreen,load,"Load",,active,"相对用量"
+vu1.rank.cli_gpt,vu1,LeaderboardPage,RankScreen,cli_gpt,"GPT",,active,"GPT"
+vu1.rank.cli_claude,vu1,LeaderboardPage,RankScreen,cli_claude,"Claude",,active,"Claude"
+vu1.rank.cli_other,vu1,LeaderboardPage,RankScreen,cli_other,"Other",,active,"其他"
+vu1.myrank.aria,vu1,LeaderboardPage,MyRankLcd,aria,"My rank",,active,"我的排名"
+vu1.myrank.you,vu1,LeaderboardPage,MyRankLcd,you,"You",,active,"我"
+vu1.myrank.gap,vu1,LeaderboardPage,MyRankLcd,gap,"Gap to #{{rank}}",,active,"距第 {{rank}} 名"
+vu1.pager.aria,vu1,LeaderboardPage,Pager,aria,"Pages",,active,"分页"
+vu1.pager.prev,vu1,LeaderboardPage,Pager,prev,"Previous page",,active,"上一页"
+vu1.pager.next,vu1,LeaderboardPage,Pager,next,"Next page",,active,"下一页"
+vu1.install.prompt,vu1,LandingPage,InstallCommand,prompt,"$",,active,"$"
+vu1.install.copy,vu1,LandingPage,InstallCommand,copy,"Copy",,active,"复制"
+vu1.install.copied,vu1,LandingPage,InstallCommand,copied,"Copied",,active,"已复制"
+vu1.keys.share,vu1,DashboardPage,ShareKey,share,"Share",,active,"分享"
+vu1.keys.share_aria,vu1,DashboardPage,ShareKey,share_aria,"Share screenshot",,active,"分享截图"
+vu1.keys.install,vu1,DashboardPage,InstallKey,install,"Install",,active,"安装"
+vu1.keys.install_aria,vu1,DashboardPage,InstallKey,install_aria,"Copy install command",,active,"复制安装命令"
+vu1.toast.available,vu1,*,UpgradeToast,available,"CLI {{version}} available",,active,"CLI {{version}} 可用"
+vu1.toast.available_generic,vu1,*,UpgradeToast,available_generic,"A new CLI version is available",,active,"CLI 有新版本"
+vu1.toast.update,vu1,*,UpgradeToast,update,"Copy update command",,active,"复制升级命令"
+vu1.state.loading,vu1,*,StateScreen,loading,"Loading",,active,"加载中"
+vu1.state.empty_title,vu1,*,StateScreen,empty_title,"Waiting for first sync",,active,"等待首次同步"
+vu1.state.empty_body,vu1,*,StateScreen,empty_body,"Sync runs every 30 minutes.",,active,"每 30 分钟同步一次。"
+vu1.state.error_title,vu1,*,StateScreen,error_title,"The usage service is unavailable.",,active,"暂时无法获取用量。"
+vu1.state.error_body,vu1,*,StateScreen,error_body,"Local tracking continues.",,active,"本地记录仍在继续。"
+vu1.state.retry,vu1,*,StateScreen,retry,"Retry",,active,"重试"
+vu1.state.crash_title,vu1,*,StateScreen,crash_title,"An error occurred on this page.",,active,"页面出现错误。"
+vu1.state.crash_body,vu1,*,StateScreen,crash_body,"If the error persists, include the line below in a bug report.",,active,"如果问题持续，请在报告中附上下一行信息。"
+vu1.state.reload,vu1,*,StateScreen,reload,"Reload",,active,"重新加载"
+vu1.top.github_href,vu1,*,TopBar,github_href,"https://github.com/victorGPT/vibeusage",,active,"https://github.com/victorGPT/vibeusage"
+vu1.state.signed_out_title,vu1,*,StateScreen,signed_out_title,"Sign in with GitHub to view your usage and rank.",,active,"使用 GitHub 登录以查看用量和排名。"
+vu1.state.sign_in,vu1,*,StateScreen,sign_in,"Sign in",,active,"登录"
+vu1.state.install_title,vu1,*,StateScreen,install_title,"Install the tracker",,active,"安装用量追踪工具"
+vu1.state.install_body,vu1,*,StateScreen,install_body,"Requires Node.js 20.x.",,active,"需要 Node.js 20.x。"
+vu1.state.expired_title,vu1,*,StateScreen,expired_title,"Session expired.",,active,"登录已过期。"
+vu1.state.invalid_title,vu1,*,StateScreen,invalid_title,"This profile is private or the link is invalid.",,active,"该资料未公开或链接无效。"
+vu1.state.invalid_body,vu1,*,StateScreen,invalid_body,"Request a new share link from the owner.",,active,"请联系分享者获取新链接。"
+vu1.state.no_entries_title,vu1,LeaderboardPage,StateScreen,no_entries_title,"No entries for this period.",,active,"所选周期内暂无排名。"
+vu1.identity.since,vu1,DashboardPage,IdentityStrip,since,"Since {{since}} · {{days}} active days",,active,"加入于 {{since}} · {{days}} 个活跃日"
+vu1.identity.public,vu1,DashboardPage,IdentityStrip,public,"Public profile",,active,"公开资料"
+vu1.identity.copy_link,vu1,DashboardPage,IdentityStrip,copy_link,"Copy share link",,active,"复制分享链接"
+vu1.identity.copied,vu1,DashboardPage,IdentityStrip,copied,"Copied",,active,"已复制"
+vu1.dashboard.device_name,vu1,DashboardPage,Device,name,"@{{handle}}",,active,"@{{handle}}"
+vu1.keys.install_copied,vu1,DashboardPage,InstallKey,install_copied,"Install command copied",,active,"已复制安装命令"
+vu1.landing.title,vu1,LandingPage,Hero,title,"VIBEUSAGE",,active,"VIBEUSAGE"
+vu1.landing.body,vu1,LandingPage,Hero,body,"Reads token counts from the AI coding CLIs on your machine, prices them by model, and ranks totals across users. Only half-hour token totals are uploaded. Conversation content stays on your machine.",,active,"读取本机 AI 编程命令行工具的 Token 用量，按模型估算费用，并根据总用量排名。每半小时仅上传汇总用量，对话内容保留在本机。"
+vu1.landing.clis,vu1,*,ClientList,clis,"Claude Code,Codex,Gemini,Antigravity,OpenCode,Kimi,Hermes,OpenClaw",,active,"Claude Code,Codex,Gemini,Antigravity,OpenCode,Kimi,Hermes,OpenClaw"
+vu1.landing.clis_aria,vu1,*,ClientList,clis_aria,"Supported CLIs",,active,"支持的客户端"
+vu1.landing.sign_in,vu1,LandingPage,Hero,sign_in,"Sign in",,active,"登录"
+vu1.landing.leaderboard,vu1,LandingPage,Hero,leaderboard,"Leaderboard",,active,"排行榜"
+vu1.landing.meter_name,vu1,LandingPage,Device,meter_name,"Global · example data",,active,"全站 · 示例数据"
+vu1.landing.meter_aria,vu1,*,GlobalMeter,meter_aria,"Global usage",,active,"全站用量"
+vu1.landing.meter_period,vu1,*,GlobalMeter,meter_period,"Today",,active,"今日"
+vu1.landing.meter_tokens,vu1,*,GlobalMeter,meter_tokens,"Tokens",,active,"Token 用量"
+vu1.landing.meter_spend,vu1,*,GlobalMeter,meter_spend,"Cost",,active,"费用"
+vu1.landing.meter_users,vu1,*,GlobalMeter,meter_users,"Users",,active,"用户"
+vu1.landing.meter_bars_aria,vu1,*,GlobalMeter,meter_bars_aria,"Tokens per hour, all users",,active,"全站用户每小时 Token 用量"
+vu1.landing.foot,vu1,LandingPage,Footer,foot,"VibeUsage · built on SPEC-01/HARDWARE by @shuding",,active,"VibeUsage · 基于 @shuding 的 SPEC-01/HARDWARE 构建"
+vu1.board.users,vu1,LeaderboardPage,DevicePlate,users,"{{count}} users",,active,"{{count}} 位用户"
+vu1.gallery.do,vu1,Gallery,DoDontVu1,verdict_do,"DO",,active,"推荐"
+vu1.gallery.dont,vu1,Gallery,DoDontVu1,verdict_dont,"DON'T",,active,"不推荐"
+vu1.gallery.rule.segmented,vu1,Gallery,DoDontVu1,rule_segmented,"Segmented",,active,"分段选择器"
+vu1.gallery.rule.slide_switch,vu1,Gallery,DoDontVu1,rule_slide_switch,"SlideSwitch",,active,"滑动开关"
+vu1.gallery.rule.keys,vu1,Gallery,DoDontVu1,rule_keys,"Keys",,active,"按键"
+vu1.gallery.rule.usage_screen,vu1,Gallery,DoDontVu1,rule_usage_screen,"UsageScreen",,active,"用量屏幕"
+vu1.gallery.rule.table,vu1,Gallery,DoDontVu1,rule_table,"Table",,active,"表格"
+matrix.theme,matrix,*,Matrix,theme,"Switch theme",,active,"切换主题"
+matrix.name,matrix,*,Matrix,name,"Matrix Green",,active,"Matrix Green"
+matrix.hardware,matrix,*,Matrix,hardware,"VU-1",,active,"VU-1"
+matrix.brand,matrix,*,Matrix,brand,"VibeUsage",,active,"VibeUsage"
+matrix.total,matrix,*,Matrix,total,"Token usage",,active,"Token 总用量"
+matrix.signal,matrix,*,Matrix,signal,"TOKEN SIGNAL",,active,"用量信号"
+matrix.models,matrix,*,Matrix,models,"Models",,active,"模型分布"
+matrix.input,matrix,*,Matrix,input,"Input",,active,"输入 Token"
+matrix.output,matrix,*,Matrix,output,"Output",,active,"输出 Token"
+matrix.cached,matrix,*,Matrix,cached,"Cache hits",,active,"缓存命中"
+matrix.reasoning,matrix,*,Matrix,reasoning,"Reasoning",,active,"推理 Token"
+matrix.usd,matrix,*,Matrix,usd,"Est. cost",,active,"预估费用"
+matrix.trend,matrix,*,Matrix,trend,"Usage trend",,active,"用量趋势"
+matrix.recent,matrix,*,Matrix,recent,"Recent usage",,active,"近期统计"
+matrix.activity,matrix,*,Matrix,activity,"Activity",,active,"活跃热力图"
+matrix.install,matrix,*,Matrix,install,"Copy CLI",,active,"复制安装命令"
+matrix.share,matrix,*,Matrix,share,"Share",,active,"分享看板"
+matrix.unknown,matrix,*,Matrix,unknown,"Unknown model",,active,"未知模型"
+matrix.empty,matrix,*,Matrix,empty,"No data",,active,"暂无数据"
+matrix.rank,matrix,*,Matrix,rank,"Rank",,active,"排名"
+matrix.demo,matrix,*,Matrix,demo,"Sample data",,active,"示例数据"
+matrix.all,matrix,*,Matrix,all,"All clients",,active,"全部客户端"
+matrix.less,matrix,*,Matrix,less,"Less",,active,"少"
+matrix.moreHeat,matrix,*,Matrix,moreHeat,"More",,active,"多"
+matrix.overview,matrix,*,Matrix,overview,"Usage overview",,active,"用量概览"
+matrix.hint,matrix,*,Matrix,hint,"Billable tokens when available. The breakdown shows raw counts.",,active,"优先显示计费 Token，分项显示原始用量。"
+matrix.amount,matrix,*,Matrix,amount,"{{amount}} Tokens",,active,"{{amount}} Token"
+matrix.tag,matrix,*,Matrix,tag,"VIBEUSAGE / TOKEN ANALYTICS",,active,"VIBEUSAGE / TOKEN ANALYTICS"
+matrix.lead,matrix,*,Matrix,lead,"AI coding usage,",,active,"AI 编程用量，"
+matrix.accent,matrix,*,Matrix,accent,"at a glance.",,active,"一目了然。"
+matrix.desc,matrix,*,Matrix,desc,"See token usage across your devices in one dashboard.",,active,"把各台设备的 Token 用量汇总到一个看板，"
+matrix.compare,matrix,*,Matrix,compare,"Compare usage and estimated costs by model.",,active,"按模型比较消耗和预估费用。"
+matrix.github,matrix,*,Matrix,github,"Sign in with GitHub",,active,"使用 GitHub 登录"
+matrix.browse,matrix,*,Matrix,browse,"View leaderboard",,active,"查看排行榜"
+matrix.tools,matrix,*,Matrix,tools,"Supported coding tools",,active,"支持的编程工具"
+matrix.track,matrix,*,Matrix,track,"Track usage",,active,"追踪用量变化"
+matrix.trackBody,matrix,*,Matrix,trackBody,"Find peaks in hourly trends and revisit busy days on your annual heatmap.",,active,"从小时趋势到全年热力图，找到用量高峰，回看每一次集中开发。"
+matrix.pricing,matrix,*,Matrix,pricing,"Compare model costs",,active,"比较模型费用"
+matrix.pricingBody,matrix,*,Matrix,pricingBody,"See input, output and cache usage separately and compare estimated costs by model.",,active,"分别查看输入、输出和缓存用量，按模型比较预估费用。"
+matrix.local,matrix,*,Matrix,local,"Conversations stay local",,active,"对话留在本地"
+matrix.localBody,matrix,*,Matrix,localBody,"Logs are parsed locally. Only half-hour usage totals are uploaded.",,active,"在本地解析日志，仅上传每半小时的用量汇总。"
+matrix.quick,matrix,*,Matrix,quick,"Quick start",,active,"快速开始"
+matrix.developers,matrix,*,Matrix,developers,"{{count}} developers",,active,"{{count}} 位开发者"
+matrix.no,matrix,*,Matrix,no,"NO. {{rank}}",,active,"NO. {{rank}}"
+matrix.unit,matrix,*,Matrix,unit,"Tokens",,active,"Tokens"
+matrix.rankWeek,matrix,*,Matrix,rankWeek,"Weekly",,active,"周榜"
+matrix.rankMonth,matrix,*,Matrix,rankMonth,"Monthly",,active,"月榜"
+matrix.rankAll,matrix,*,Matrix,rankAll,"All time",,active,"总榜"
+matrix.developer,matrix,*,Matrix,developer,"Developer",,active,"开发者"
+matrix.position,matrix,*,Matrix,position,"Rank",,active,"排名"
+matrix.clients,matrix,*,Matrix,clients,"✳,❯_,✦,◈,◩,K,✧,✺",,active,"✳,❯_,✦,◈,◩,K,✧,✺"
+shared.language.switch,shared,*,Preferences,button,"中文",,active,"EN"
+shared.language.target,shared,*,Preferences,label,"Switch to Simplified Chinese",,active,"切换到英文"

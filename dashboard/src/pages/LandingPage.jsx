@@ -10,6 +10,9 @@ import { InstallCommand } from "../ui/vu1/InstallCommand";
 import { TopBar } from "../ui/vu1/TopBar";
 import "../ui/vu1/landing.css";
 
+import {useTheme} from "../preferences/Theme";
+const GreenPublic=React.lazy(()=>import("../ui/matrix-green/Public.jsx"));
+
 const REPO = "victorGPT/vibeusage";
 const HREFS = { home: "/", dashboard: "/", leaderboard: "/leaderboard" };
 
@@ -38,6 +41,7 @@ function useGithubStars() {
 }
 
 export function LandingPage({ signUpUrl }) {
+  const {green}=useTheme();
   const stars = useGithubStars();
 
   useEffect(() => {
@@ -47,6 +51,11 @@ export function LandingPage({ signUpUrl }) {
       // private mode or quota: the flag is best-effort
     }
   }, []);
+
+  if(green){return <React.Suspense fallback={null}>
+    <GreenPublic active="home" githubHref={`https://github.com/${REPO}`} {...{stars,signUpUrl}}
+      sample={<GlobalMeter {...SAMPLE}/>}/>
+  </React.Suspense>;}
 
   return (
     <div data-vu1="landing" className="px-s4 pt-s4 pb-s8">

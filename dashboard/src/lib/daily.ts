@@ -4,33 +4,33 @@ import { isDetailDateKey, sortDetailRows } from "./detail-sort";
 export const DAILY_SORT_COLUMNS = [
   {
     key: "day",
-    label: copy("daily.sort.date.label"),
-    title: copy("daily.sort.date.title"),
+    get label() { return copy("daily.sort.date.label"); },
+    get title() { return copy("daily.sort.date.title"); },
   },
   {
     key: "total_tokens",
-    label: copy("daily.sort.total.label"),
-    title: copy("daily.sort.total.title"),
+    get label() { return copy("daily.sort.total.label"); },
+    get title() { return copy("daily.sort.total.title"); },
   },
   {
     key: "input_tokens",
-    label: copy("daily.sort.input.label"),
-    title: copy("daily.sort.input.title"),
+    get label() { return copy("daily.sort.input.label"); },
+    get title() { return copy("daily.sort.input.title"); },
   },
   {
     key: "output_tokens",
-    label: copy("daily.sort.output.label"),
-    title: copy("daily.sort.output.title"),
+    get label() { return copy("daily.sort.output.label"); },
+    get title() { return copy("daily.sort.output.title"); },
   },
   {
     key: "cached_input_tokens",
-    label: copy("daily.sort.cached.label"),
-    title: copy("daily.sort.cached.title"),
+    get label() { return copy("daily.sort.cached.label"); },
+    get title() { return copy("daily.sort.cached.title"); },
   },
   {
     key: "reasoning_output_tokens",
-    label: copy("daily.sort.reasoning.label"),
-    title: copy("daily.sort.reasoning.title"),
+    get label() { return copy("daily.sort.reasoning.label"); },
+    get title() { return copy("daily.sort.reasoning.title"); },
   },
 ];
 

@@ -137,6 +137,52 @@ function ensureSchema(raw, label) {
   }
 }
 
+// Older upstream registries supply only the English columns. Keep translations by
+// key and the local skin's own rows while still honoring upstream deletions.
+function mergePull(source, local) {
+  ensureSchema(source, "Source");
+  const [header, ...rows] = parseCsv(source);
+  if (header.includes("text_zh_CN")) return source;
+  const [columns = [], ...existing] = parseCsv(local);
+  const byKey = new Map(existing.map(row => [row[columns.indexOf("key")], row]));
+  const translation = columns.indexOf("text_zh_CN");
+  const merged = rows.map(row => {
+    const key = row[header.indexOf("key")];
+    const saved = byKey.get(key);
+    byKey.delete(key);
+    return [...header.map((_, i) => row[i] ?? ""), saved?.[translation] ?? ""];
+  });
+  const fields = [...header, "text_zh_CN"];
+  for (const [key, row] of byKey) {
+    if (/^(matrix\.|shared\.language\.)/.test(key)) {
+      merged.push(fields.map(field => row[columns.indexOf(field)] ?? ""));
+    }
+  }
+  if (JSON.stringify([fields, ...merged]) === JSON.stringify([columns, ...existing])) return local;
+  const lines = merged.map(row => row.map((value, i) =>
+    fields[i] === "text" || fields[i] === "text_zh_CN" || /[,"\r\n]/.test(value)
+      ? '"' + value.replaceAll('"', '""') + '"' : value
+  ).join(","));
+  return [fields.join(","), ...lines, ""].join("\n");
+}
+
+function translationReview(local, merged) {
+  function texts(raw) {
+    const [header = [], ...rows] = parseCsv(raw);
+    const key = header.indexOf("key");
+    const text = header.indexOf("text");
+    return new Map(rows.map(row => [row[key], row[text]]));
+  }
+  const previous = texts(local);
+  const added = [];
+  const changed = [];
+  for (const [key, text] of texts(merged)) {
+    if (!previous.has(key)) added.push(key);
+    else if (previous.get(key) !== text) changed.push(key);
+  }
+  return { added, changed };
+}
+
 function ensureCleanTree(actionLabel) {
   const res = runGit(["status", "--porcelain"]);
   requireGitSuccess(res, "git status");
@@ -289,8 +335,12 @@ function main() {
 
     const source = readSourceCsv();
     console.log(`Source of truth: ${source.ref}:${COPY_REL}`);
-    ensureSchema(source.content, "Source");
-    showDiffForPull(source.content);
+    const local = fs.existsSync(COPY_PATH) ? fs.readFileSync(COPY_PATH, "utf8") : "";
+    const merged = mergePull(source.content, local);
+    const { added, changed } = translationReview(local, merged);
+    if (added.length) console.log("New keys to review for zh-CN:", added.join(", "));
+    if (changed.length) console.log("English text changed, review zh-CN:", changed.join(", "));
+    showDiffForPull(merged);
 
     if (dryRun) {
       console.log("Dry-run: no changes written. Use --apply to write.");
@@ -299,7 +349,7 @@ function main() {
 
     ensureCleanTree("pull --apply");
     const backupPath = backupLocalCopy();
-    fs.writeFileSync(COPY_PATH, source.content, "utf8");
+    fs.writeFileSync(COPY_PATH, merged, "utf8");
 
     console.log(`Updated ${COPY_PATH}`);
     if (backupPath) {
@@ -368,9 +418,12 @@ function main() {
   }
 }
 
-try {
-  main();
-} catch (err) {
-  console.error(`[copy-sync] ${err.message}`);
-  process.exit(1);
+module.exports = { mergePull, translationReview };
+if (require.main === module) {
+  try {
+    main();
+  } catch (err) {
+    console.error(`[copy-sync] ${err.message}`);
+    process.exit(1);
+  }
 }

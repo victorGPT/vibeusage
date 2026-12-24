@@ -1,3 +1,4 @@
+import { intlLocale } from "../../preferences/locale";
 import { copy } from "#src/lib/copy.ts";
 
 import { num } from "./format";
@@ -15,13 +16,17 @@ export function identicon(handle: string): boolean[] {
   });
 }
 
-const MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" });
+const MONTH = Object.fromEntries(["en-US","zh-CN"].map(locale =>
+  [locale, new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" })]));
+export function monthLabel(day: string) {
+  return MONTH[intlLocale()].format(new Date(day.slice(0,10)+"T00:00:00Z"));
+}
 
 // One label per twelfth of the columns: the month of that column's first day.
 export function monthLabels(weeks: (HeatmapCell | null)[][], count = 12): string[] {
   return Array.from({ length: count }, (_, i) => {
     const day = weeks[Math.floor((i * weeks.length) / count)]?.find((cell) => cell)?.day;
-    return day ? MONTH.format(new Date(`${day}T00:00:00Z`)) : "";
+    return day ? monthLabel(day) : "";
   });
 }
 
