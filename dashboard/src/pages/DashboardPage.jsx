@@ -1,3 +1,4 @@
+import { useTheme } from "../preferences/Theme";
 import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useActivityHeatmap } from "../hooks/use-activity-heatmap";
 import { useGlobalKeybinds } from "../hooks/use-global-keybinds";
@@ -48,6 +49,7 @@ import { UsageScreen } from "../ui/vu1/UsageScreen";
 
 // SPEC-01's default key color (the orange-red the kit ships with).
 const GITHUB_REPO = "victorGPT/vibeusage";
+const MatrixDashboard = React.lazy(() => import("../ui/matrix-green/Dashboard.jsx"));
 const HREFS = { home: "/", dashboard: "/", leaderboard: "/leaderboard" };
 const LEADERBOARD_PERIODS = new Set(["week", "month", "total"]);
 
@@ -124,6 +126,7 @@ export function DashboardPage({
   signInUrl = "/sign-in",
   latestVersion = null,
 }) {
+  const { green } = useTheme();
   const deviceRef = useRef(null);
   const [stars, setStars] = useState(null);
   const [linkCode, setLinkCode] = useState(null);
@@ -637,26 +640,12 @@ export function DashboardPage({
   }, [publicProfileName]);
   const identityPending = !publicMode && signedIn && currentIdentity === undefined;
 
-  const identityLabel = useMemo(() => {
-    if (!identityRawName || identityRawName.includes("@")) {
-      return copy("dashboard.identity.fallback");
-    }
-    return identityRawName;
-  }, [identityRawName]);
-
-  const identityHandle = useMemo(() => {
-    return identityLabel.replace(/[^a-zA-Z0-9._-]/g, "_");
-  }, [identityLabel]);
-
-  const identityDisplayName = useMemo(() => {
-    if (publicMode) {
-      return publicIdentityName || copy("dashboard.identity.fallback");
-    }
-    if (identityPending) {
-      return copy("shared.placeholder.short");
-    }
-    return identityHandle;
-  }, [identityHandle, identityPending, publicIdentityName, publicMode]);
+  const identityHandle = !identityRawName || identityRawName.includes("@")
+    ? copy("dashboard.identity.fallback")
+    : identityRawName.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const identityDisplayName = publicMode
+    ? publicIdentityName || copy("dashboard.identity.fallback")
+    : identityPending ? copy("shared.placeholder.short") : identityHandle;
   const identityStartDate = useMemo(() => {
     let earliest = null;
 
@@ -939,6 +928,49 @@ export function DashboardPage({
     safeWriteClipboard(copy("dashboard.upgrade_alert.install_command"));
   }, []);
 
+  const top = (
+    <TopBar
+      active="dashboard"
+      signedIn={signedIn}
+      account={!(publicMode && signedIn)}
+      hrefs={HREFS}
+      githubHref={copy("vu1.top.github_href")}
+      stars={stars}
+      onSignIn={handleSignIn}
+      onSignOut={signOut}
+    />
+  );
+  const identity = {
+    owner: !publicMode && signedIn, since: identityStartDate, activeDays, subscriptions: identitySubscriptions,
+    publicEnabled: publicViewEnabled, publicBusy: publicViewBusy || sessionSoftExpired, shareCopied: publicViewCopied,
+    onPublicChange: handleTogglePublicView, onCopyShareLink: handleCopyPublicView,
+  };
+  const state = (
+    <StateScreen
+      variant={screen}
+      linkCode={resolvedLinkCode}
+      onSignIn={handleSignIn}
+      onRetry={refreshAll}
+    />
+  );
+
+  if (green) {
+    return (
+      <React.Suspense fallback={<StateScreen variant="loading" />}>
+        <MatrixDashboard
+          {...{top, deviceRef, period, rangeLabel, screen, state, identity, publicMode, screenshotMode, isCapturing, mockEnabled, heatmap}}
+          upgrade={publicMode || screenshotMode ? null : <UpgradeToast requiredVersion={latestVersion} onUpdate={copyUpgradeCommand} />}
+          onPeriod={screenshotMode ? () => {} : transitionSelectedPeriod}
+          rows={barRows} dateKey={detailsDateKey} summary={summary ?? {}}
+          breakdown={modelBreakdown}
+          rolling={rollingUsage} name={identityDisplayName}
+          rank={publicMode ? null : rankBoard?.me?.rank}
+          share={handleShareToX} install={handleCopyInstall}
+        />
+      </React.Suspense>
+    );
+  }
+
   return (
     <div className="px-s4 pt-s4 pb-s8">
       {publicMode || screenshotMode ? null : (
@@ -946,16 +978,7 @@ export function DashboardPage({
       )}
       <main className="grid-page mx-auto max-w-shell gap-y-s6 min-[761px]:gap-y-s8">
         <div className="col-span-12">
-          <TopBar
-            active="dashboard"
-            signedIn={signedIn}
-            account={!(publicMode && signedIn)}
-            hrefs={HREFS}
-            githubHref={copy("vu1.top.github_href")}
-            stars={stars}
-            onSignIn={handleSignIn}
-            onSignOut={signOut}
-          />
+          {top}
         </div>
         <div ref={deviceRef} className="col-span-12 lg:col-start-2 lg:col-end-12 [--device-w:100%]">
           <Device model={copy("vu1.device.name")} name={copy("vu1.dashboard.device_name", { handle: identityDisplayName })}>
@@ -971,12 +994,7 @@ export function DashboardPage({
                     heatmap={{ ...heatmapRange, weeks: [], ...heatmap }}
                   />
                 ) : (
-                  <StateScreen
-                    variant={screen}
-                    linkCode={resolvedLinkCode}
-                    onSignIn={handleSignIn}
-                    onRetry={refreshAll}
-                  />
+                  state
                 )}
               </div>
               <div className="col-span-12 row-start-2 min-[761px]:col-span-4">

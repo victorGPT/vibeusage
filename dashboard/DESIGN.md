@@ -1,6 +1,6 @@
 # VibeUsage Design System: VU-1
 
-Every page is one VU-1 device built from the SPEC-01 hardware kit (spec-01.vercel.app, MIT, by Shu Ding): a light gray panel, IBM Plex Mono, a red key color, dark screens and gray LCD lists. When this file and the CSS disagree, the CSS wins. Fix this file.
+By default every page is one VU-1 device built from the SPEC-01 hardware kit (spec-01.vercel.app, MIT, by Shu Ding): a light gray panel, IBM Plex Mono, a red key color, dark screens and gray LCD lists. When this file and the CSS disagree, the CSS wins. Fix this file.
 
 ## 1. Sources
 
@@ -217,3 +217,13 @@ Add a spacing token to `src/styles/vu1.css`, a color, radius or font size to `sr
 ## 10. Keyboard
 
 `src/hooks/use-global-keybinds.ts` binds single keys on the Dashboard: `d`, `w`, `m` and `t` switch the period, `r` refreshes and `s` shares. Bindings use no modifier keys and are off while a text field has focus or in screenshot mode.
+
+## Matrix Green
+
+The opt-in Matrix Green skin reuses the same page controllers, text registry, grid scale and session. Select it in TopBar. Shell keeps one stable skin root across changes. The hardware gallery always uses VU-1. Both themes use the hardware sound and haptic preferences.
+
+The dashboard renders ui/matrix-green/Dashboard.jsx on demand. Reuse the page data and the VU-1 source selection. Keep the name, range and rank in exported images and exclude the identity strip and its account controls. Use the full page layout for short or narrow viewports. Respect reduced motion and freeze the charts for capture. Keep green colors and radii scoped to the skin in styles/tokens.css and spacing on the same scale.
+
+## Web languages
+
+Both skins share the language switch in preferences/Theme.tsx. Keep English in text and Simplified Chinese in text_zh_CN in the same copy.csv row. Preserve template parameters, URLs, commands, protocol identifiers and model names. Read labels at render time. Pass a language to display formatters only, never to time buckets or cache keys. The initial HTML metadata stays English for crawlers.

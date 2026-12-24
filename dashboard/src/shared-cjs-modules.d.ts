@@ -31,6 +31,7 @@ declare module "../../../src/shared/copy-registry.cjs" {
       component: string;
       slot: string;
       text: string;
+      text_zh_CN: string;
       row: number;
     }>;
     map: Map<
@@ -42,6 +43,7 @@ declare module "../../../src/shared/copy-registry.cjs" {
         component: string;
         slot: string;
         text: string;
+        text_zh_CN: string;
         row: number;
       }
     >;
