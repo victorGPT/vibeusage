@@ -3,53 +3,53 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { webcrypto } = require("node:crypto");
-const { logSlowQuery } = require("../insforge-src/shared/logging");
+const { logSlowQuery } = require("../insforge-src/functions-esm/shared/logging.js");
 const {
   getUsageMaxDays,
   isWithinInterval,
   normalizeIso,
   resolveUsageDateRangeLocal,
-} = require("../insforge-src/shared/date");
-const { sha256Hex } = require("../insforge-src/shared/crypto");
-const { normalizeUsageModel, applyUsageModelFilter } = require("../insforge-src/shared/model");
-const { resolveIdentityAtDate } = require("../insforge-src/shared/model-alias-timeline");
-const pricing = require("../insforge-src/shared/pricing");
-require("../insforge-src/shared/date-core");
-require("../insforge-src/shared/user-identity-core");
-require("../insforge-src/shared/leaderboard-core");
+} = require("../insforge-src/functions-esm/shared/date.js");
+const { sha256Hex } = require("../insforge-src/functions-esm/shared/crypto.js");
+const { normalizeUsageModel, applyUsageModelFilter } = require("../insforge-src/functions-esm/shared/model.js");
+require("../insforge-src/shared/usage-model-core.mjs");
+const { resolveIdentityAtDate } = globalThis.__vibeusageUsageModelCore;
+require("../insforge-src/shared/runtime-primitives-core.mjs");
+require("../insforge-src/shared/env-core.mjs");
+require("../insforge-src/shared/pricing-core.mjs");
+const pricing = globalThis.__vibeusagePricingCore;
+require("../insforge-src/shared/date-core.mjs");
+require("../insforge-src/shared/user-identity-core.mjs");
+require("../insforge-src/shared/leaderboard-core.mjs");
 const leaderboardCore = globalThis.__vibeusageLeaderboardCore;
-require("../insforge-src/shared/runtime-primitives-core");
-require("../insforge-src/shared/env-core");
-require("../insforge-src/shared/usage-model-core");
-require("../insforge-src/shared/pricing-core");
-require("../insforge-src/shared/usage-metrics-core");
+require("../insforge-src/shared/usage-metrics-core.mjs");
 const usageMetricsCore = globalThis.__vibeusageUsageMetricsCore;
-require("../insforge-src/shared/usage-row-core");
+require("../insforge-src/shared/usage-row-core.mjs");
 const usageRowCore = globalThis.__vibeusageUsageRowCore;
-require("../insforge-src/shared/usage-row-collector-core");
+require("../insforge-src/shared/usage-row-collector-core.mjs");
 const usageRowCollectorCore = globalThis.__vibeusageUsageRowCollectorCore;
-require("../insforge-src/shared/usage-aggregate-request-core");
+require("../insforge-src/shared/usage-aggregate-request-core.mjs");
 const usageAggregateRequestCore = globalThis.__vibeusageUsageAggregateRequestCore;
-require("../insforge-src/shared/usage-range-request-core");
+require("../insforge-src/shared/usage-range-request-core.mjs");
 const usageRangeRequestCore = globalThis.__vibeusageUsageRangeRequestCore;
-require("../insforge-src/shared/usage-filter-request-core");
+require("../insforge-src/shared/usage-filter-request-core.mjs");
 const usageFilterRequestCore = globalThis.__vibeusageUsageFilterRequestCore;
-require("../insforge-src/shared/usage-hourly-core");
+require("../insforge-src/shared/usage-hourly-core.mjs");
 const usageHourlyCore = globalThis.__vibeusageUsageHourlyCore;
-require("../insforge-src/shared/usage-heatmap-core");
+require("../insforge-src/shared/usage-heatmap-core.mjs");
 const usageHeatmapCore = globalThis.__vibeusageUsageHeatmapCore;
-require("../insforge-src/shared/usage-response-core");
+require("../insforge-src/shared/usage-response-core.mjs");
 const usageResponseCore = globalThis.__vibeusageUsageResponseCore;
-require("../insforge-src/shared/project-usage-core");
+require("../insforge-src/shared/project-usage-core.mjs");
 const projectUsageCore = globalThis.__vibeusageProjectUsageCore;
-require("../insforge-src/shared/usage-pricing-core");
+require("../insforge-src/shared/usage-pricing-core.mjs");
 const usagePricingCore = globalThis.__vibeusageUsagePricingCore;
-const usageAggregateCollector = require("../insforge-src/shared/core/usage-aggregate-collector");
-const usageAggregateRequest = require("../insforge-src/shared/core/usage-aggregate-request");
-const usageRangeRequest = require("../insforge-src/shared/core/usage-range-request");
-const usageFilterRequest = require("../insforge-src/shared/core/usage-filter-request");
-const usageRowCollector = require("../insforge-src/shared/core/usage-row-collector");
-const usageResponse = require("../insforge-src/shared/core/usage-response");
+const usageAggregateCollector = require("../insforge-src/functions-esm/shared/core/usage-aggregate-collector.js");
+const usageAggregateRequest = require("../insforge-src/functions-esm/shared/core/usage-aggregate-request.js");
+const usageRangeRequest = require("../insforge-src/functions-esm/shared/core/usage-range-request.js");
+const usageFilterRequest = require("../insforge-src/functions-esm/shared/core/usage-filter-request.js");
+const usageRowCollector = require("../insforge-src/functions-esm/shared/core/usage-row-collector.js");
+const usageResponse = require("../insforge-src/functions-esm/shared/core/usage-response.js");
 
 if (!globalThis.crypto) {
   globalThis.crypto = webcrypto;
@@ -246,8 +246,8 @@ function createProjectUsageQueryEdgeClient() {
 }
 
 test("insforge shared logging module exists", () => {
-  const loggingPath = path.join(__dirname, "..", "insforge-src", "shared", "logging.js");
-  assert.ok(fs.existsSync(loggingPath), "expected insforge-src/shared/logging.js");
+  const loggingPath = path.join(__dirname, "..", "insforge-src", "shared", "logging-core.mjs");
+  assert.ok(fs.existsSync(loggingPath), "expected insforge-src/shared/logging-core.mjs");
 });
 
 test("logSlowQuery emits only above threshold (VIBEUSAGE env)", { concurrency: 1 }, () => {
@@ -423,11 +423,9 @@ test("usage response helper keeps non-debug responses unchanged", async () => {
   assert.deepEqual(await response.json(), { ok: true });
 });
 
-test("usage response core refreshes stale global shape on reload", () => {
+test("usage response core refreshes stale global shape on reload", async () => {
   const coreKey = "__vibeusageUsageResponseCore";
-  const modulePath = require.resolve("../insforge-src/shared/usage-response-core");
   const previousCore = globalThis[coreKey];
-  const previousCache = require.cache[modulePath];
 
   Object.defineProperty(globalThis, coreKey, {
     value: {
@@ -438,26 +436,18 @@ test("usage response core refreshes stale global shape on reload", () => {
     enumerable: false,
     writable: false,
   });
-  delete require.cache[modulePath];
 
   try {
-    require("../insforge-src/shared/usage-response-core");
+    // A fresh query string bypasses the ESM cache, so the module body runs again.
+    await import("../insforge-src/shared/usage-response-core.mjs?reload=stale-global");
     assert.equal(typeof globalThis[coreKey]?.mergeUsageDebugPayload, "function");
   } finally {
-    delete require.cache[modulePath];
-    if (previousCache) {
-      require.cache[modulePath] = previousCache;
-    }
-    if (previousCore) {
-      Object.defineProperty(globalThis, coreKey, {
-        value: previousCore,
-        configurable: true,
-        enumerable: false,
-        writable: false,
-      });
-    } else {
-      delete globalThis[coreKey];
-    }
+    Object.defineProperty(globalThis, coreKey, {
+      value: previousCore,
+      configurable: true,
+      enumerable: false,
+      writable: false,
+    });
   }
 });
 
@@ -513,14 +503,14 @@ test("pricing defaults ignore VIBESCORE env when VIBEUSAGE missing", () => {
     process.env.VIBEUSAGE_PRICING_SOURCE = "openai";
     process.env.VIBESCORE_PRICING_MODEL = "gpt-4o";
     process.env.VIBESCORE_PRICING_SOURCE = "openai";
-    assert.deepEqual(pricing._getPricingDefaults(), {
+    assert.deepEqual(pricing.getPricingDefaults(), {
       model: "gpt-5-mini",
       source: "openai",
     });
 
     delete process.env.VIBEUSAGE_PRICING_MODEL;
     delete process.env.VIBEUSAGE_PRICING_SOURCE;
-    assert.deepEqual(pricing._getPricingDefaults(), {
+    assert.deepEqual(pricing.getPricingDefaults(), {
       model: "gpt-5.2-codex",
       source: "openrouter",
     });

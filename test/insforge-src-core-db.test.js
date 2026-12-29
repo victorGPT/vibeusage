@@ -4,14 +4,16 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
-const usageSummaryCore = require("../insforge-src/shared/core/usage-summary");
-const usageMonthlyCore = require("../insforge-src/shared/core/usage-monthly");
-const usageDailyCore = require("../insforge-src/shared/core/usage-daily");
-const usageAggregateCollector = require("../insforge-src/shared/core/usage-aggregate-collector");
-require("../insforge-src/shared/usage-pricing-core");
+require("../insforge-src/shared/runtime-primitives-core.mjs");
+require("../insforge-src/shared/usage-metrics-core.mjs");
+const usageSummaryCore = globalThis.__vibeusageUsageMetricsCore;
+const usageMonthlyCore = require("../insforge-src/functions-esm/shared/core/usage-monthly.js");
+const usageDailyCore = require("../insforge-src/functions-esm/shared/core/usage-daily.js");
+const usageAggregateCollector = require("../insforge-src/functions-esm/shared/core/usage-aggregate-collector.js");
+require("../insforge-src/shared/usage-pricing-core.mjs");
 const usagePricingCore = globalThis.__vibeusageUsagePricingCore;
-const usageFilter = require("../insforge-src/shared/core/usage-filter");
-const usageHourlyDb = require("../insforge-src/shared/db/usage-hourly");
+const usageFilter = require("../insforge-src/functions-esm/shared/core/usage-filter.js");
+const usageHourlyDb = require("../insforge-src/functions-esm/shared/db/usage-hourly.js");
 
 let ingestCore;
 let records;

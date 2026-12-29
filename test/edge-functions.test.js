@@ -110,7 +110,7 @@ test("identity deploy artifacts are built from the ESM pipeline", () => {
 
 test("env exposes INSFORGE_JWT_SECRET via getJwtSecret", () => {
   setDenoEnv({ INSFORGE_JWT_SECRET: JWT_SECRET });
-  const { getJwtSecret } = require("../insforge-src/shared/env");
+  const { getJwtSecret } = require("../insforge-src/functions-esm/shared/env.js");
   assert.equal(getJwtSecret(), JWT_SECRET);
 });
 
@@ -142,7 +142,7 @@ test("local jwt verification accepts valid HS256 token", async () => {
   const userId = "11111111-1111-1111-1111-111111111111";
   const jwt = signJwt({ sub: userId, exp: Math.floor(Date.now() / 1000) + 3600 }, JWT_SECRET);
   setDenoEnv({ INSFORGE_JWT_SECRET: JWT_SECRET, INSFORGE_ANON_KEY: ANON_KEY });
-  const { verifyUserJwtHs256 } = require("../insforge-src/shared/auth");
+  const { verifyUserJwtHs256 } = require("../insforge-src/functions-esm/shared/auth.js");
   const res = await verifyUserJwtHs256({ token: jwt });
   assert.equal(res.ok, true);
   assert.equal(res.userId, userId);
@@ -152,7 +152,7 @@ test("local jwt verification rejects token without exp", async () => {
   const userId = "11111111-1111-1111-1111-111111111112";
   const jwt = signJwt({ sub: userId }, JWT_SECRET);
   setDenoEnv({ INSFORGE_JWT_SECRET: JWT_SECRET, INSFORGE_ANON_KEY: ANON_KEY });
-  const { verifyUserJwtHs256 } = require("../insforge-src/shared/auth");
+  const { verifyUserJwtHs256 } = require("../insforge-src/functions-esm/shared/auth.js");
   const res = await verifyUserJwtHs256({ token: jwt });
   assert.equal(res.ok, false);
   assert.equal(res.error, "Missing exp");
@@ -162,7 +162,7 @@ test("local jwt verification rejects expired token", async () => {
   const userId = "22222222-2222-2222-2222-222222222222";
   const jwt = signJwt({ sub: userId, exp: Math.floor(Date.now() / 1000) - 10 }, JWT_SECRET);
   setDenoEnv({ INSFORGE_JWT_SECRET: JWT_SECRET, INSFORGE_ANON_KEY: ANON_KEY });
-  const { verifyUserJwtHs256 } = require("../insforge-src/shared/auth");
+  const { verifyUserJwtHs256 } = require("../insforge-src/functions-esm/shared/auth.js");
   const res = await verifyUserJwtHs256({ token: jwt });
   assert.equal(res.ok, false);
 });
@@ -297,7 +297,7 @@ test("local jwt verification rejects when secret missing", async () => {
   const userId = "22222222-2222-2222-2222-222222222223";
   const jwt = signJwt({ sub: userId, exp: Math.floor(Date.now() / 1000) + 3600 }, JWT_SECRET);
   setDenoEnv({ INSFORGE_JWT_SECRET: undefined, INSFORGE_ANON_KEY: ANON_KEY });
-  const { verifyUserJwtHs256 } = require("../insforge-src/shared/auth");
+  const { verifyUserJwtHs256 } = require("../insforge-src/functions-esm/shared/auth.js");
   const res = await verifyUserJwtHs256({ token: jwt });
   assert.equal(res.ok, false);
   assert.equal(res.code, "missing_jwt_secret");
@@ -309,7 +309,7 @@ test("getEdgeClientAndUserIdFast falls back to jwt claims when jwt secret missin
   globalThis.createClient = () => ({});
 
   setDenoEnv({ INSFORGE_JWT_SECRET: undefined, INSFORGE_ANON_KEY: ANON_KEY });
-  const { getEdgeClientAndUserIdFast } = require("../insforge-src/shared/auth");
+  const { getEdgeClientAndUserIdFast } = require("../insforge-src/functions-esm/shared/auth.js");
   const res = await getEdgeClientAndUserIdFast({ baseUrl: BASE_URL, bearer: userJwt });
   assert.equal(res.ok, true);
   assert.equal(res.userId, userId);
@@ -319,7 +319,7 @@ test("getEdgeClientAndUserIdFast rejects malformed jwt claims when jwt secret mi
   const userJwt = createJwt({ role: "authenticated" }, { secret: "test-jwt-secret" });
   globalThis.createClient = () => ({});
 
-  const { getEdgeClientAndUserIdFast } = require("../insforge-src/shared/auth");
+  const { getEdgeClientAndUserIdFast } = require("../insforge-src/functions-esm/shared/auth.js");
   const res = await getEdgeClientAndUserIdFast({ baseUrl: BASE_URL, bearer: userJwt });
   assert.equal(res.ok, false);
   assert.equal(res.status, 401);
@@ -6189,7 +6189,7 @@ test("vibeusage-usage-summary uses rollup rows for full-day ranges when enabled"
   }));
 
 test("getUsageMaxDays defaults to 800 days", { concurrency: 1 }, () => {
-  const { getUsageMaxDays } = require("../insforge-src/shared/date");
+  const { getUsageMaxDays } = require("../insforge-src/functions-esm/shared/date.js");
   const prevMaxDays = process.env.VIBEUSAGE_USAGE_MAX_DAYS;
   try {
     delete process.env.VIBEUSAGE_USAGE_MAX_DAYS;
@@ -6201,10 +6201,11 @@ test("getUsageMaxDays defaults to 800 days", { concurrency: 1 }, () => {
 });
 
 test("resolveIdentityAtDate uses date portion of effective_from timestamps", () => {
+  require("../insforge-src/shared/usage-model-core.mjs");
   const {
     buildAliasTimeline,
     resolveIdentityAtDate,
-  } = require("../insforge-src/shared/model-alias-timeline");
+  } = globalThis.__vibeusageUsageModelCore;
 
   const aliasRows = [
     {
@@ -6227,7 +6228,8 @@ test("resolveIdentityAtDate uses date portion of effective_from timestamps", () 
 });
 
 test("fetchAliasRows includes same-day alias timestamps", { concurrency: 1 }, async () => {
-  const { fetchAliasRows } = require("../insforge-src/shared/model-alias-timeline");
+  require("../insforge-src/shared/usage-model-core.mjs");
+  const { fetchAliasRows } = globalThis.__vibeusageUsageModelCore;
   const aliasRows = [
     {
       usage_model: "gpt-foo",
