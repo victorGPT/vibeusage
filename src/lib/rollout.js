@@ -2,11 +2,12 @@ const fs = require("node:fs/promises");
 const fssync = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const readline = require("node:readline");
 const { spawnSync } = require("node:child_process");
 const { fileURLToPath } = require("node:url");
 
 const { ensureDir } = require("./fs");
+const { JsonlTail, appendJsonlLines, parseObject } = require("./jsonl");
+const { hourlyQueueLine, tokenFields } = require("./queue-rows");
 const { readOpencodeSqliteRows } = require("./opencode-sqlite");
 const { hashRepoRoot, resolveGitHubPublicStatus } = require("./vibeusage-public-repo");
 
@@ -202,6 +203,7 @@ async function parseRolloutIncremental({
       prev && prev.inode === inode && (prev.offset || 0) <= st.size ? prev.offset || 0 : 0;
     const lastTotal = prev && prev.inode === inode ? prev.lastTotal || null : null;
     const lastModel = prev && prev.inode === inode ? prev.lastModel || null : null;
+    const lastCwd = startOffset > 0 && typeof prev.lastCwd === "string" ? prev.lastCwd : null;
 
     const projectContext = projectEnabled
       ? await resolveProjectContextForFile({
@@ -220,6 +222,7 @@ async function parseRolloutIncremental({
       startOffset,
       lastTotal,
       lastModel,
+      lastCwd,
       hourlyState,
       touchedBuckets,
       source: fileSource,
@@ -237,6 +240,7 @@ async function parseRolloutIncremental({
       offset: result.endOffset,
       lastTotal: result.lastTotal,
       lastModel: result.lastModel,
+      ...(result.lastCwd ? { lastCwd: result.lastCwd } : {}),
       updatedAt: new Date().toISOString(),
     };
 
@@ -850,6 +854,7 @@ async function parseRolloutFile({
   startOffset,
   lastTotal,
   lastModel,
+  lastCwd,
   hourlyState,
   touchedBuckets,
   source,
@@ -861,14 +866,9 @@ async function parseRolloutFile({
   publicRepoCache,
   publicRepoResolver,
 }) {
-  const st = await fs.stat(filePath);
-  const endOffset = st.size;
-  if (startOffset >= endOffset) {
-    return { endOffset, lastTotal, lastModel, eventsAggregated: 0 };
-  }
-
-  const stream = fssync.createReadStream(filePath, { encoding: "utf8", start: startOffset });
-  const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+  const tail = new JsonlTail(filePath, startOffset, {
+    wasSkipped: (line) => isUncountedRolloutLine(line, lastTotal),
+  });
 
   let model = typeof lastModel === "string" ? lastModel : null;
   let totals = lastTotal && typeof lastTotal === "object" ? lastTotal : null;
@@ -877,8 +877,26 @@ async function parseRolloutFile({
   let currentProjectKey = projectKey || null;
   let eventsAggregated = 0;
 
-  for await (const line of rl) {
+  const enterCwd = async (nextCwd) => {
+    const context = await resolveProjectContextForPath({
+      startDir: nextCwd,
+      projectMetaCache,
+      publicRepoCache,
+      publicRepoResolver,
+      projectState,
+    });
+    currentCwd = nextCwd;
+    currentProjectRef = context?.projectRef || null;
+    currentProjectKey = context?.projectKey || null;
+  };
+
+  let resumeCwd = projectState ? lastCwd : null;
+  for await (const line of tail.lines()) {
     if (!line) continue;
+    if (resumeCwd) {
+      await enterCwd(resumeCwd);
+      resumeCwd = null;
+    }
     const maybeTokenCount = line.includes('"token_count"');
     const maybeTurnContext =
       !maybeTokenCount &&
@@ -903,18 +921,7 @@ async function parseRolloutFile({
       }
       if (projectState && typeof obj.payload.cwd === "string") {
         const nextCwd = obj.payload.cwd.trim();
-        if (nextCwd && nextCwd !== currentCwd) {
-          const context = await resolveProjectContextForPath({
-            startDir: nextCwd,
-            projectMetaCache,
-            publicRepoCache,
-            publicRepoResolver,
-            projectState,
-          });
-          currentCwd = nextCwd;
-          currentProjectRef = context?.projectRef || null;
-          currentProjectKey = context?.projectKey || null;
-        }
+        if (nextCwd && nextCwd !== currentCwd) await enterCwd(nextCwd);
       }
       continue;
     }
@@ -958,7 +965,25 @@ async function parseRolloutFile({
     eventsAggregated += 1;
   }
 
-  return { endOffset, lastTotal: totals, lastModel: model, eventsAggregated };
+  return {
+    endOffset: tail.endOffset,
+    lastTotal: totals,
+    lastModel: model,
+    lastCwd: currentCwd || lastCwd,
+    eventsAggregated,
+  };
+}
+
+// For a line an old cursor points into (see JsonlTail): cumulative totals only
+// grow, so a line above the last counted total cannot have been counted.
+function isUncountedRolloutLine(line, lastTotal) {
+  const obj = parseObject(line);
+  if (!obj) return false;
+  const token = extractTokenCount(obj);
+  if (!token) return true;
+  const total = token.info?.total_token_usage;
+  if (!isNonEmptyObject(total)) return false;
+  return !lastTotal || toNonNegativeInt(total.total_tokens) > toNonNegativeInt(lastTotal.total_tokens);
 }
 
 const CLAUDE_SEEN_IDS_LIMIT = 500;
@@ -978,21 +1003,17 @@ async function parseClaudeFile({
   const seenOrder = Array.isArray(priorSeenIds) ? priorSeenIds.slice() : [];
   const seenSet = new Set(seenOrder);
 
-  const st = await fs.stat(filePath).catch(() => null);
-  if (!st || !st.isFile()) {
-    return { endOffset: startOffset, eventsAggregated: 0, dedupSkipped: 0, seenIds: seenOrder };
-  }
-
-  const endOffset = st.size;
-  if (startOffset >= endOffset)
-    return { endOffset, eventsAggregated: 0, dedupSkipped: 0, seenIds: seenOrder };
-
-  const stream = fssync.createReadStream(filePath, { encoding: "utf8", start: startOffset });
-  const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+  // Replaying a line an old cursor points into is safe when it has a dedupe id.
+  const tail = new JsonlTail(filePath, startOffset, {
+    wasSkipped: (line) => {
+      const obj = parseObject(line);
+      return Boolean(obj?.message?.id || obj?.requestId);
+    },
+  });
 
   let eventsAggregated = 0;
   let dedupSkipped = 0;
-  for await (const line of rl) {
+  for await (const line of tail.lines()) {
     if (!line || !line.includes('\"usage\"')) continue;
     let obj;
     try {
@@ -1053,18 +1074,22 @@ async function parseClaudeFile({
     eventsAggregated += 1;
   }
 
-  rl.close();
-  stream.close?.();
   const trimmedSeenIds =
     seenOrder.length > CLAUDE_SEEN_IDS_LIMIT
       ? seenOrder.slice(seenOrder.length - CLAUDE_SEEN_IDS_LIMIT)
       : seenOrder;
-  return { endOffset, eventsAggregated, dedupSkipped, seenIds: trimmedSeenIds };
+  return {
+    endOffset: tail.endOffset,
+    eventsAggregated,
+    dedupSkipped,
+    seenIds: trimmedSeenIds,
+  };
 }
 
 async function parseKimiFile({
   filePath,
   startOffset,
+  prevCursor,
   hourlyState,
   touchedBuckets,
   source,
@@ -1073,21 +1098,18 @@ async function parseKimiFile({
   projectRef,
   projectKey,
 }) {
-  const st = await fs.stat(filePath).catch(() => null);
-  if (!st || !st.isFile()) return { endOffset: startOffset, eventsAggregated: 0 };
-
-  const endOffset = st.size;
-  if (startOffset >= endOffset) return { endOffset, eventsAggregated: 0 };
-
-  const stream = fssync.createReadStream(filePath, { encoding: "utf8", start: startOffset });
-  const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+  // Cursors written by <= 0.8.1 have no `sinceFork`.
+  const tail = new JsonlTail(filePath, startOffset, { legacyCursor: !prevCursor?.sinceFork });
 
   // Kimi Code /fork copies the parent's wire verbatim and closes the copy with a `forked`
   // record (upstream sessionLifecycleService.ts copyAgentWire / appendForkedMarker), so usage
   // before the last `forked` record is already counted in the parent file: drop it.
-  // ponytail: a sync landing between the copy and the marker append counts the copy once.
+  // A sync can land between the copy and the marker, so the cursor remembers what this file
+  // has contributed since its last marker and a late marker takes it back.
+  let counted = { ...(prevCursor?.sinceFork || {}) };
+  let retracted = {};
   const pending = [];
-  for await (const line of rl) {
+  for await (const line of tail.lines()) {
     if (!line || !/StatusUpdate|usage\.record|forked/.test(line)) continue;
     let obj;
     try {
@@ -1111,6 +1133,8 @@ async function parseKimiFile({
       rawModel = obj.model;
     } else if (obj?.type === "forked") {
       pending.length = 0;
+      retracted = { ...retracted, ...counted };
+      counted = {};
       continue;
     } else {
       continue;
@@ -1128,10 +1152,22 @@ async function parseKimiFile({
     pending.push({ delta, bucketStart, model: normalizeModelInput(rawModel) || DEFAULT_MODEL });
   }
 
-  rl.close();
-  stream.close?.();
+  for (const [key, totals] of Object.entries(retracted)) {
+    const { source: from, model, hourStart } = parseBucketKey(key);
+    subtractTotals(getHourlyBucket(hourlyState, from, model, hourStart).totals, totals);
+    touchedBuckets.add(key);
+    const projectBucketId = projectKey ? projectBucketKey(projectKey, from, hourStart) : null;
+    const projectBucket = projectBucketId ? projectState?.buckets?.[projectBucketId] : null;
+    if (projectBucket?.totals && projectTouchedBuckets) {
+      subtractTotals(projectBucket.totals, totals);
+      projectTouchedBuckets.add(projectBucketId);
+    }
+  }
 
   for (const { delta, bucketStart, model } of pending) {
+    const countedKey = bucketKey(source, model, bucketStart);
+    counted[countedKey] = cloneTotals(counted[countedKey]);
+    addTotals(counted[countedKey], delta);
     const bucket = getHourlyBucket(hourlyState, source, model, bucketStart);
     addTotals(bucket.totals, delta);
     touchedBuckets.add(bucketKey(source, model, bucketStart));
@@ -1147,7 +1183,11 @@ async function parseKimiFile({
       projectTouchedBuckets.add(projectBucketKey(projectKey, source, bucketStart));
     }
   }
-  return { endOffset, eventsAggregated: pending.length };
+  return {
+    endOffset: tail.endOffset,
+    eventsAggregated: pending.length,
+    cursorExtra: { sinceFork: counted },
+  };
 }
 
 // Pi (pi-coding-agent) session logs: <agentDir>/sessions/<cwd-slug>/<ts>_<uuid>.jsonl.
@@ -1168,28 +1208,11 @@ async function parsePiFile({
   projectRef,
   projectKey,
 }) {
-  const st = await fs.stat(filePath).catch(() => null);
-  if (!st || !st.isFile()) return { endOffset: startOffset, eventsAggregated: 0 };
-  if (startOffset >= st.size) return { endOffset: st.size, eventsAggregated: 0 };
-
-  // ponytail: reads the unread tail into memory; stream it if session files reach hundreds of MB.
-  const fh = await fs.open(filePath, "r");
-  let buf;
-  try {
-    buf = Buffer.alloc(st.size - startOffset);
-    await fh.read(buf, 0, buf.length, startOffset);
-  } finally {
-    await fh.close();
-  }
-  // Only consume complete lines so a line pi is still writing is read next time.
-  const lastNewline = buf.lastIndexOf(0x0a);
-  if (lastNewline === -1) return { endOffset: startOffset, eventsAggregated: 0 };
-  const endOffset = startOffset + lastNewline + 1;
-
+  const tail = new JsonlTail(filePath, startOffset);
   let eventsAggregated = 0;
   // Compaction entries carry usage but no model: attribute them to the session's last model.
   let lastModel = typeof prevCursor?.lastModel === "string" ? prevCursor.lastModel : null;
-  for (const line of buf.toString("utf8", 0, lastNewline).split("\n")) {
+  for await (const line of tail.lines()) {
     if (!line) continue;
     let obj;
     try {
@@ -1229,7 +1252,11 @@ async function parsePiFile({
     }
     eventsAggregated += 1;
   }
-  return { endOffset, eventsAggregated, cursorExtra: lastModel ? { lastModel } : null };
+  return {
+    endOffset: tail.endOffset,
+    eventsAggregated,
+    cursorExtra: lastModel ? { lastModel } : null,
+  };
 }
 
 async function readPiSessionCwd(filePath) {
@@ -1293,23 +1320,7 @@ async function parseAntigravityFile({
   projectRef,
   projectKey,
 }) {
-  const st = await fs.stat(filePath).catch(() => null);
-  if (!st || !st.isFile()) return { endOffset: startOffset, eventsAggregated: 0 };
-  if (startOffset >= st.size) return { endOffset: st.size, eventsAggregated: 0 };
-
-  const fh = await fs.open(filePath, "r");
-  let buf;
-  try {
-    buf = Buffer.alloc(st.size - startOffset);
-    await fh.read(buf, 0, buf.length, startOffset);
-  } finally {
-    await fh.close();
-  }
-  // Only consume complete lines so a step Antigravity is still flushing is read next sync.
-  const lastNewline = buf.lastIndexOf(0x0a);
-  if (lastNewline === -1) return { endOffset: startOffset, eventsAggregated: 0 };
-  const endOffset = startOffset + lastNewline + 1;
-
+  const tail = new JsonlTail(filePath, startOffset);
   const convId = extractAntigravityConversationId(filePath);
   let eventsAggregated = 0;
   let lastModel =
@@ -1317,9 +1328,9 @@ async function parseAntigravityFile({
       ? normalizeAntigravityModel(prevCursor.lastModel)
       : null;
 
-  const lines = buf.toString("utf8", 0, lastNewline).split("\n");
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
+  let i = -1;
+  for await (const line of tail.lines()) {
+    i += 1;
     if (!line || (!line.includes("_tokens") && !line.includes('"model"'))) continue;
     let obj;
     try {
@@ -1387,7 +1398,11 @@ async function parseAntigravityFile({
     eventsAggregated += 1;
   }
 
-  return { endOffset, eventsAggregated, cursorExtra: lastModel ? { lastModel } : null };
+  return {
+    endOffset: tail.endOffset,
+    eventsAggregated,
+    cursorExtra: lastModel ? { lastModel } : null,
+  };
 }
 
 function extractAntigravityConversationId(filePath) {
@@ -1911,16 +1926,7 @@ async function enqueueTouchedBuckets({ queuePath, hourlyState, touchedBuckets })
     if (dominantModel) {
       if (alignedModel && !group.buckets.has(alignedModel)) {
         toAppend.push(
-          JSON.stringify({
-            source: group.source,
-            model: alignedModel,
-            hour_start: group.hourStart,
-            input_tokens: zeroTotals.input_tokens,
-            cached_input_tokens: zeroTotals.cached_input_tokens,
-            output_tokens: zeroTotals.output_tokens,
-            reasoning_output_tokens: zeroTotals.reasoning_output_tokens,
-            total_tokens: zeroTotals.total_tokens,
-          }),
+          hourlyQueueLine(group.source, alignedModel, group.hourStart, zeroTotals),
         );
       }
       if (
@@ -1931,16 +1937,7 @@ async function enqueueTouchedBuckets({ queuePath, hourlyState, touchedBuckets })
       ) {
         if (unknownBucket.retractedUnknownKey !== zeroKey) {
           toAppend.push(
-            JSON.stringify({
-              source: group.source,
-              model: DEFAULT_MODEL,
-              hour_start: group.hourStart,
-              input_tokens: zeroTotals.input_tokens,
-              cached_input_tokens: zeroTotals.cached_input_tokens,
-              output_tokens: zeroTotals.output_tokens,
-              reasoning_output_tokens: zeroTotals.reasoning_output_tokens,
-              total_tokens: zeroTotals.total_tokens,
-            }),
+            hourlyQueueLine(group.source, DEFAULT_MODEL, group.hourStart, zeroTotals),
           );
           unknownBucket.retractedUnknownKey = zeroKey;
         }
@@ -1956,16 +1953,7 @@ async function enqueueTouchedBuckets({ queuePath, hourlyState, touchedBuckets })
         const key = totalsKey(totals);
         if (bucket.queuedKey === key) continue;
         toAppend.push(
-          JSON.stringify({
-            source: group.source,
-            model,
-            hour_start: group.hourStart,
-            input_tokens: totals.input_tokens,
-            cached_input_tokens: totals.cached_input_tokens,
-            output_tokens: totals.output_tokens,
-            reasoning_output_tokens: totals.reasoning_output_tokens,
-            total_tokens: totals.total_tokens,
-          }),
+          hourlyQueueLine(group.source, model, group.hourStart, totals),
         );
         bucket.queuedKey = key;
       }
@@ -1981,16 +1969,7 @@ async function enqueueTouchedBuckets({ queuePath, hourlyState, touchedBuckets })
     const nextAligned = outputModel !== DEFAULT_MODEL ? outputModel : null;
     if (alignedModel && alignedModel !== nextAligned) {
       toAppend.push(
-        JSON.stringify({
-          source: group.source,
-          model: alignedModel,
-          hour_start: group.hourStart,
-          input_tokens: zeroTotals.input_tokens,
-          cached_input_tokens: zeroTotals.cached_input_tokens,
-          output_tokens: zeroTotals.output_tokens,
-          reasoning_output_tokens: zeroTotals.reasoning_output_tokens,
-          total_tokens: zeroTotals.total_tokens,
-        }),
+        hourlyQueueLine(group.source, alignedModel, group.hourStart, zeroTotals),
       );
     }
     if (
@@ -2001,16 +1980,7 @@ async function enqueueTouchedBuckets({ queuePath, hourlyState, touchedBuckets })
     ) {
       if (unknownBucket.retractedUnknownKey !== zeroKey) {
         toAppend.push(
-          JSON.stringify({
-            source: group.source,
-            model: DEFAULT_MODEL,
-            hour_start: group.hourStart,
-            input_tokens: zeroTotals.input_tokens,
-            cached_input_tokens: zeroTotals.cached_input_tokens,
-            output_tokens: zeroTotals.output_tokens,
-            reasoning_output_tokens: zeroTotals.reasoning_output_tokens,
-            total_tokens: zeroTotals.total_tokens,
-          }),
+          hourlyQueueLine(group.source, DEFAULT_MODEL, group.hourStart, zeroTotals),
         );
         unknownBucket.retractedUnknownKey = zeroKey;
       }
@@ -2020,16 +1990,7 @@ async function enqueueTouchedBuckets({ queuePath, hourlyState, touchedBuckets })
     const outputKey = outputModel === DEFAULT_MODEL ? key : `${key}|${outputModel}`;
     if (unknownBucket.queuedKey === outputKey) continue;
     toAppend.push(
-      JSON.stringify({
-        source: group.source,
-        model: outputModel,
-        hour_start: group.hourStart,
-        input_tokens: unknownBucket.totals.input_tokens,
-        cached_input_tokens: unknownBucket.totals.cached_input_tokens,
-        output_tokens: unknownBucket.totals.output_tokens,
-        reasoning_output_tokens: unknownBucket.totals.reasoning_output_tokens,
-        total_tokens: unknownBucket.totals.total_tokens,
-      }),
+      hourlyQueueLine(group.source, outputModel, group.hourStart, unknownBucket.totals),
     );
     unknownBucket.queuedKey = outputKey;
   }
@@ -2064,16 +2025,7 @@ async function enqueueTouchedBuckets({ queuePath, hourlyState, touchedBuckets })
       const groupKey = groupBucketKey(group.source, group.hourStart);
       if (groupQueued[groupKey] === key) continue;
       toAppend.push(
-        JSON.stringify({
-          source: group.source,
-          model,
-          hour_start: group.hourStart,
-          input_tokens: group.totals.input_tokens,
-          cached_input_tokens: group.totals.cached_input_tokens,
-          output_tokens: group.totals.output_tokens,
-          reasoning_output_tokens: group.totals.reasoning_output_tokens,
-          total_tokens: group.totals.total_tokens,
-        }),
+        hourlyQueueLine(group.source, model, group.hourStart, group.totals),
       );
       groupQueued[groupKey] = key;
     }
@@ -2082,7 +2034,7 @@ async function enqueueTouchedBuckets({ queuePath, hourlyState, touchedBuckets })
   hourlyState.groupQueued = groupQueued;
 
   if (toAppend.length > 0) {
-    await fs.appendFile(queuePath, toAppend.join("\n") + "\n", "utf8");
+    await appendJsonlLines(queuePath, toAppend);
   }
 
   return toAppend.length;
@@ -2124,22 +2076,13 @@ async function enqueueRetractedBuckets({ queuePath, hourlyState, retractedBucket
     const source = normalizeSourceInput(parsed.source) || DEFAULT_SOURCE;
     const model = normalizeModelInput(parsed.model) || DEFAULT_MODEL;
     toAppend.push(
-      JSON.stringify({
-        source,
-        model,
-        hour_start: hourStart,
-        input_tokens: zeroTotals.input_tokens,
-        cached_input_tokens: zeroTotals.cached_input_tokens,
-        output_tokens: zeroTotals.output_tokens,
-        reasoning_output_tokens: zeroTotals.reasoning_output_tokens,
-        total_tokens: zeroTotals.total_tokens,
-      }),
+      hourlyQueueLine(source, model, hourStart, zeroTotals),
     );
   }
 
   if (toAppend.length > 0) {
     await ensureDir(path.dirname(queuePath));
-    await fs.appendFile(queuePath, toAppend.join("\n") + "\n", "utf8");
+    await appendJsonlLines(queuePath, toAppend);
   }
   return toAppend.length;
 }
@@ -2176,18 +2119,14 @@ async function enqueueTouchedProjectBuckets({
         project_key: projectKey,
         source: bucket.source,
         hour_start: bucket.hour_start,
-        input_tokens: totals.input_tokens,
-        cached_input_tokens: totals.cached_input_tokens,
-        output_tokens: totals.output_tokens,
-        reasoning_output_tokens: totals.reasoning_output_tokens,
-        total_tokens: totals.total_tokens,
+        ...tokenFields(totals),
       }),
     );
     bucket.queuedKey = queuedKey;
   }
 
   if (toAppend.length > 0) {
-    await fs.appendFile(projectQueuePath, toAppend.join("\n") + "\n", "utf8");
+    await appendJsonlLines(projectQueuePath, toAppend);
   }
 
   return toAppend.length;
@@ -2472,6 +2411,12 @@ function addTotals(target, delta) {
   target.total_tokens += delta.total_tokens || 0;
 }
 
+function subtractTotals(target, delta) {
+  for (const field of Object.keys(initTotals())) {
+    target[field] = Math.max(0, (target[field] || 0) - (delta[field] || 0));
+  }
+}
+
 function totalsKey(totals) {
   return [
     totals.input_tokens || 0,
@@ -2485,6 +2430,8 @@ function totalsKey(totals) {
 function toUtcHalfHourStart(ts) {
   const dt = new Date(ts);
   if (!Number.isFinite(dt.getTime())) return null;
+  // Outside these years the ISO form is not one the server can store.
+  if (dt.getUTCFullYear() < 1970 || dt.getUTCFullYear() > 9999) return null;
   const minutes = dt.getUTCMinutes();
   const halfMinute = minutes >= 30 ? 30 : 0;
   const bucketStart = new Date(
@@ -2876,8 +2823,7 @@ function kimiTimestampToIso(value) {
   if (!Number.isFinite(n) || n <= 0) return null;
   const ms = n < 1e12 ? Math.floor(n * 1000) : Math.floor(n);
   const date = new Date(ms);
-  const iso = date.toISOString();
-  return iso;
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null;
 }
 
 function normalizeOpencodeTokens(tokens) {
@@ -3087,8 +3033,8 @@ function toNonNegativeInt(v) {
 function coerceEpochMs(v) {
   const n = Number(v);
   if (!Number.isFinite(n) || n <= 0) return 0;
-  if (n < 1e12) return Math.floor(n * 1000);
-  return Math.floor(n);
+  const ms = Math.floor(n < 1e12 ? n * 1000 : n);
+  return Number.isFinite(new Date(ms).getTime()) ? ms : 0;
 }
 
 async function safeReadDir(dir) {

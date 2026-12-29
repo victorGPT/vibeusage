@@ -3,6 +3,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 
 const { ensureDir, readJson, writeJson } = require("./fs");
+const { JsonlTail, appendJsonlLines, parseObject } = require("./jsonl");
 
 const OPENCLAW_SOURCE = "openclaw";
 const ALLOWED_EVENT_FIELDS = [
@@ -94,7 +95,7 @@ async function appendOpenclawUsageEvent({ trackerDir, event, payload } = {}) {
     return { appended: false, duplicate: true, event: nextEvent };
   }
 
-  await fs.appendFile(ledgerPath, `${JSON.stringify(nextEvent)}\n`, "utf8");
+  await appendJsonlLines(ledgerPath, [JSON.stringify(nextEvent)]);
   state.version = 1;
   state.seenEventIds[nextEvent.eventId] = nextEvent.emittedAt || new Date().toISOString();
   state.updatedAt = new Date().toISOString();
@@ -105,37 +106,23 @@ async function appendOpenclawUsageEvent({ trackerDir, event, payload } = {}) {
 
 async function readOpenclawUsageLedger({ trackerDir, offset = 0 } = {}) {
   const { ledgerPath } = resolveOpenclawUsageLedgerPaths({ trackerDir });
-  const buffer = await fs.readFile(ledgerPath).catch((err) => {
+  const exists = await fs.stat(ledgerPath).catch((err) => {
     if (err && err.code === "ENOENT") return null;
     throw err;
   });
+  if (!exists) return { events: [], endOffset: 0 };
 
-  if (!buffer) {
-    return { events: [], endOffset: 0 };
+  // <= 0.8.1 read one buffer and moved the cursor to its end, so a line the
+  // cursor points into was never counted.
+  const tail = new JsonlTail(ledgerPath, offset, { wasSkipped: () => true });
+  const events = [];
+  for await (const line of tail.lines()) {
+    const parsed = parseObject(line);
+    if (!parsed) continue;
+    const event = stripToAllowedEventFields(parsed);
+    events.push(event);
   }
-
-  const startOffset = Math.max(0, Number(offset || 0));
-  const endOffset = buffer.length;
-  if (startOffset >= endOffset) {
-    return { events: [], endOffset };
-  }
-
-  const raw = buffer.subarray(startOffset).toString("utf8");
-  const events = raw
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      try {
-        return JSON.parse(line);
-      } catch (_err) {
-        return null;
-      }
-    })
-    .filter(Boolean)
-    .map(stripToAllowedEventFields);
-
-  return { events, endOffset };
+  return { events, endOffset: tail.endOffset };
 }
 
 async function hashOpenclawSessionRef({ trackerDir, sessionKey } = {}) {

@@ -19,14 +19,9 @@ const { readOpenclawUsageLedger } = require("../src/lib/openclaw-usage-ledger");
 async function seedTrackerLedgerRuntime(trackerDir) {
   const runtimeLibDir = path.join(trackerDir, "app", "src", "lib");
   await fs.mkdir(runtimeLibDir, { recursive: true });
-  await fs.copyFile(
-    path.join(__dirname, "..", "src", "lib", "openclaw-usage-ledger.js"),
-    path.join(runtimeLibDir, "openclaw-usage-ledger.js"),
-  );
-  await fs.copyFile(
-    path.join(__dirname, "..", "src", "lib", "fs.js"),
-    path.join(runtimeLibDir, "fs.js"),
-  );
+  for (const name of ["openclaw-usage-ledger.js", "fs.js", "jsonl.js"]) {
+    await fs.copyFile(path.join(__dirname, "..", "src", "lib", name), path.join(runtimeLibDir, name));
+  }
 }
 
 test("probeOpenclawSessionPluginState detects linked + enabled plugin", async () => {

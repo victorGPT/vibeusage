@@ -1,6 +1,8 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
 
+const { JsonlTail, parseObject } = require("./jsonl");
+
 const ALLOWED_HERMES_LEDGER_FIELDS = [
   "version",
   "type",
@@ -30,44 +32,21 @@ function resolveHermesUsageLedgerPaths({ trackerDir } = {}) {
 
 async function readHermesUsageLedger({ trackerDir, offset = 0 } = {}) {
   const { ledgerPath } = resolveHermesUsageLedgerPaths({ trackerDir });
-  const buffer = await fs.readFile(ledgerPath).catch((err) => {
+  const exists = await fs.stat(ledgerPath).catch((err) => {
     if (err && err.code === "ENOENT") return null;
     throw err;
   });
+  if (!exists) return { events: [], endOffset: 0 };
 
-  if (!buffer) {
-    return { events: [], endOffset: 0 };
+  const tail = new JsonlTail(ledgerPath, offset);
+  const events = [];
+  for await (const line of tail.lines()) {
+    const parsed = parseObject(line);
+    if (!parsed) continue;
+    const event = stripToAllowedHermesFields(parsed);
+    if (isHermesLedgerEvent(event)) events.push(event);
   }
-
-  const startOffset = Math.max(0, Number(offset || 0));
-  const fileEndOffset = buffer.length;
-  if (startOffset >= fileEndOffset) {
-    return { events: [], endOffset: fileEndOffset };
-  }
-
-  const newlineIndex = buffer.lastIndexOf(0x0a);
-  if (newlineIndex < startOffset) {
-    return { events: [], endOffset: startOffset };
-  }
-
-  const endOffset = newlineIndex + 1;
-  const raw = buffer.subarray(startOffset, endOffset).toString("utf8");
-  const events = raw
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      try {
-        return JSON.parse(line);
-      } catch (_err) {
-        return null;
-      }
-    })
-    .filter(Boolean)
-    .map(stripToAllowedHermesFields)
-    .filter(isHermesLedgerEvent);
-
-  return { events, endOffset };
+  return { events, endOffset: tail.endOffset };
 }
 
 async function readLastHermesUsageEvent({ trackerDir } = {}) {
