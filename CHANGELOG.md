@@ -6,8 +6,10 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
-- **`sync --rebuild` no longer erases usage whose logs are gone.** It used to upload zeros for every hour it could not re-read, so deleted logs, a partly deleted log or an unreadable OpenCode database wiped that history in the cloud. An hour is now replaced only if the logs behind it are complete or the re-read total is at least as high; otherwise the previous total stays, per project too. The command prints how many hours it kept. With complete logs, a rebuild still corrects overcounts and clears buckets of renamed models.
+- **`sync --rebuild` no longer erases usage whose logs are gone.** It used to upload zeros for every hour it could not re-read, so deleted logs, a partly deleted log or an unreadable OpenCode database wiped that history in the cloud. An hour is now replaced only if the logs behind it are complete or the re-read total is at least as high; otherwise the previous total stays, per project too. A missing Codex, Every Code, Claude Code, Kimi, Pi or Antigravity log only holds back the hours between its first and last usage, so overcounts elsewhere are still corrected. The command prints how many hours it kept. With complete logs, a rebuild still corrects overcounts and clears buckets of renamed models.
 - **An interrupted `sync --rebuild` is finished by the next sync** from the untouched previous totals.
+- **`init` recognizes an installed Claude Code plugin** instead of reporting it as skipped; `status`, `diagnostics` and `uninstall` do too. (#267)
+- **`init` tells you how to finish the OpenClaw setup** when OpenClaw wants you to confirm the plugin source: it prints the exact command to copy. Run it, then run `init` again. (#267)
 
 ### Added
 
@@ -15,7 +17,8 @@ All notable changes to this project will be documented in this file.
 
 ### Known limitations
 
-- A log that was rewritten without getting shorter cannot be recognized as incomplete.
+- The first sync after upgrading reads every log once more to note which hours it covers. Logs deleted before that sync hold back all hours up to the last sync that read them, and missing Gemini messages hold back all Gemini hours.
+- A log that was rewritten without getting shorter is not recognized as incomplete if the end of the part already read is unchanged, or if it was rewritten in place before that first sync.
 - History already zeroed by a rebuild in 0.8.2 or earlier is not restored.
 
 ## [0.8.2] - 2026-12-29

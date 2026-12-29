@@ -931,13 +931,13 @@ Auth:
 Response:
 
 ```json
-{ "enabled": true, "updated_at": "iso", "share_token": "pv1-<uuid>" }
+{ "enabled": true, "updated_at": "iso", "share_token": "<opaque string>" }
 ```
 
 Notes:
 
 - `enabled` is canonical state from `vibeusage_public_views` active row (`revoked_at IS NULL`).
-- `share_token` is present only when `enabled=true`.
+- `share_token` is present only when `enabled=true`. Treat it as an opaque string and do not parse it: sharing that is switched on now yields `pv2-…`, while a `pv1-…` token that was already active keeps working until sharing is switched off.
 
 ---
 
@@ -958,12 +958,12 @@ Request body:
 Response:
 
 ```json
-{ "enabled": true, "updated_at": "iso", "share_token": "pv1-<uuid>" }
+{ "enabled": true, "updated_at": "iso", "share_token": "<opaque string>" }
 ```
 
 Notes:
 
-- `enabled=true`: upsert/activate public row (`revoked_at=null`).
+- `enabled=true`: upsert/activate public row (`revoked_at=null`). `share_token` is opaque; switching on again after switching off yields a new one, and the old one never works again.
 - `enabled=false`: revoke public row (`revoked_at=now`).
 - Hard-cut semantics: ON => visible immediately; OFF => hidden immediately.
 
