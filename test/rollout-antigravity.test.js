@@ -522,7 +522,7 @@ test("enqueueRetractedBuckets preserves regenerated alignedModel effective keys 
   });
 });
 
-test("CLI sync --rebuild opencode defers zero-token retractions when SQLite read fails", async () => {
+test("CLI sync --rebuild opencode keeps previous totals and stays pending when SQLite read fails", async () => {
   await withTempDir(async (tmp) => {
     const opencodeHome = path.join(tmp, ".opencode");
     await fs.mkdir(opencodeHome, { recursive: true });
@@ -577,8 +577,13 @@ test("CLI sync --rebuild opencode defers zero-token retractions when SQLite read
     const queued = await readJsonLines(path.join(trackerDir, "queue.jsonl"));
     assert.equal(queued.length, 0, "failed SQLite read must not emit zero-token retractions");
     const savedCursors = JSON.parse(await fs.readFile(cursorsPath, "utf8"));
-    assert.deepEqual(savedCursors.pendingRetractBuckets, [
-      "opencode|claude-sonnet-4.6|2026-12-11T09:00:00.000Z",
-    ]);
+    assert.equal(
+      savedCursors.hourly.buckets["opencode|claude-sonnet-4.6|2026-12-11T09:00:00.000Z"].totals
+        .total_tokens,
+      120,
+    );
+    assert.deepEqual(savedCursors.pendingRebuild, { opencode: { allowDataLoss: false } });
+    assert.match(run.stdout, /1 hour buckets.*could not be read/);
+    assert.match(run.stdout, /--rebuild opencode --allow-data-loss/);
   });
 });
