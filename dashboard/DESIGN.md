@@ -133,7 +133,7 @@ Pick a component by what the content means, not by how it looks, and give one me
 
 - **Purpose.** The dark screen: the period's headline readings and its chart.
 - **When.** Once per Dashboard. One or two readings in a row, such as the reader's rank, go on `MyRankLcd`.
-- **Do.** Give the bar chart one slot per unit of the period (7 for a week, the days of the month, the months of the total) and draw a dark slot for a unit with no usage.
+- **Do.** Give the bar chart one slot per unit of the period (7 for a week, the days of the month, the months of the total) and draw a dark slot for a unit with no usage. While any figure on the page is a saved one, say in the screen's head when it was saved and whether newer ones are coming.
 - **Don't.** Give the chart one slot per row of data: a week with two active days turns into two wide slabs.
 
 ### Mini

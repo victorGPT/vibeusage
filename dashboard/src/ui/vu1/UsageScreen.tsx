@@ -19,8 +19,12 @@ type Tab = "usage" | "activity";
 // in places climbed (negative fell).
 export type UsageDelta = { tokens?: number; cost?: number; rank?: number };
 
+// The figures on screen are a saved answer: when they were fetched, and whether newer ones are coming.
+export type SavedFigures = { at: string; updating: boolean };
+
 type UsageScreenProps = {
   range: string;
+  saved?: SavedFigures | null;
   totals: UsageTotals;
   rank: number | null;
   delta?: UsageDelta;
@@ -60,6 +64,17 @@ function readings(totals: UsageTotals, rank: number | null, delta: UsageDelta = 
     },
   ];
 }
+
+const savedTime = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+const savedText = ({ at, updating }: SavedFigures) =>
+  copy(updating ? "vu1.usage.saved_updating" : "vu1.usage.saved_failed", { at: savedTime.format(new Date(at)) });
 
 const STEPS: Record<string, (at: number, last: number) => number> = {
   ArrowLeft: (at) => Math.max(0, at - 1),
@@ -155,7 +170,7 @@ function ActivityDots({ heatmap }: { heatmap: Heatmap }) {
   );
 }
 
-export function UsageScreen({ range, totals, rank, delta, rows, dateKey = "day", heatmap }: UsageScreenProps) {
+export function UsageScreen({ range, saved, totals, rank, delta, rows, dateKey = "day", heatmap }: UsageScreenProps) {
   const [tab, setTab] = useState("usage" as Tab);
   return (
     <section data-vu1="screen" aria-label={copy("vu1.usage.tabs_aria")}>
@@ -165,6 +180,9 @@ export function UsageScreen({ range, totals, rank, delta, rows, dateKey = "day",
             <TabsTab value="usage">{copy("vu1.usage.tab_usage")}</TabsTab>
             <TabsTab value="activity">{copy("vu1.usage.tab_activity")}</TabsTab>
           </TabsList>
+          <span data-vu1="freshness" role="status">
+            {saved ? savedText(saved) : null}
+          </span>
           {tab === "usage" ? <span data-vu1="range">{range}</span> : null}
         </div>
         <dl data-vu1="reads" data-vu1-cap="" className="m-0">

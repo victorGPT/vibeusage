@@ -242,6 +242,8 @@ vu1.usage.rank,vu1,DashboardPage,UsageScreen,rank,"Rank",,active
 vu1.usage.delta_vs_prev,vu1,DashboardPage,UsageScreen,delta_vs_prev,"{{value}} from previous period",,active
 vu1.usage.rank_up,vu1,DashboardPage,UsageScreen,rank_up,"▲ {{n}}",,active
 vu1.usage.rank_down,vu1,DashboardPage,UsageScreen,rank_down,"▼ {{n}}",,active
+vu1.usage.saved_updating,vu1,DashboardPage,UsageScreen,saved_updating,"Saved {{at}} · updating",,active
+vu1.usage.saved_failed,vu1,DashboardPage,UsageScreen,saved_failed,"Saved {{at}} · could not update",,active
 vu1.usage.bars_aria,vu1,DashboardPage,UsageScreen,bars_aria,"Tokens over the period, peak {{value}}",,active
 vu1.heat.aria,vu1,DashboardPage,UsageScreen,heat_aria,"Daily activity, last 52 weeks. Arrow keys move between days.",,active
 vu1.heat.day,vu1,DashboardPage,UsageScreen,heat_day,"{{date}} · {{value}}",,active

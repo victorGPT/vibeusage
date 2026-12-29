@@ -489,25 +489,24 @@ export function DashboardPage({
     };
   }, [screenshotMode]);
 
+  const usageData = useUsageData({
+    baseUrl,
+    accessToken,
+    guestAllowed,
+    from,
+    to,
+    cacheKey,
+    timeZone,
+    tzOffsetMinutes,
+  });
   const {
     summary,
     loading: usageLoading,
     error: usageError,
     refresh: refreshUsage,
-  } = useUsageData({
-    baseUrl,
-    accessToken,
-    guestAllowed,
-    from,
-    to,
-    includeDaily: period !== "total",
-    cacheKey,
-    timeZone,
-    tzOffsetMinutes,
-    now: mockNow,
-  });
+  } = usageData;
 
-  const { rolling: recentRolling, refresh: refreshRecentUsage } = useRecentUsageData({
+  const recentUsageData = useRecentUsageData({
     baseUrl,
     accessToken,
     guestAllowed,
@@ -517,7 +516,9 @@ export function DashboardPage({
     now: mockNow,
   });
 
-  const { breakdown: modelBreakdown, refresh: refreshModelBreakdown } = useUsageModelBreakdown({
+  const { rolling: recentRolling, refresh: refreshRecentUsage } = recentUsageData;
+
+  const modelBreakdownData = useUsageModelBreakdown({
     baseUrl,
     accessToken,
     guestAllowed,
@@ -528,7 +529,9 @@ export function DashboardPage({
     tzOffsetMinutes,
   });
 
-  const { rows: trendRows, refresh: refreshTrend } = useTrendData({
+  const { breakdown: modelBreakdown, refresh: refreshModelBreakdown } = modelBreakdownData;
+
+  const trendData = useTrendData({
     baseUrl,
     accessToken,
     guestAllowed,
@@ -542,14 +545,9 @@ export function DashboardPage({
     now: mockNow,
   });
 
-  const {
-    range: heatmapRange,
-    daily: heatmapDaily,
-    heatmap,
-    loading: heatmapLoading,
-    error: heatmapError,
-    refresh: refreshHeatmap,
-  } = useActivityHeatmap({
+  const { rows: trendRows, refresh: refreshTrend } = trendData;
+
+  const heatmapData = useActivityHeatmap({
     baseUrl,
     accessToken,
     guestAllowed,
@@ -559,6 +557,25 @@ export function DashboardPage({
     tzOffsetMinutes,
     now: mockNow,
   });
+  const {
+    range: heatmapRange,
+    daily: heatmapDaily,
+    heatmap,
+    loading: heatmapLoading,
+    error: heatmapError,
+    refresh: refreshHeatmap,
+  } = heatmapData;
+
+  // Panels refresh on their own; the page counts as old until the last saved one is replaced.
+  const savedPanels = [usageData, recentUsageData, modelBreakdownData, trendData, heatmapData].filter(
+    (panel) => panel.source === "cache",
+  );
+  const saved = savedPanels.length
+    ? {
+        at: savedPanels.map((panel) => panel.fetchedAt).sort()[0],
+        updating: savedPanels.some((panel) => panel.refreshing),
+      }
+    : null;
 
   const detailsDateKey = useMemo(() => {
     if (period === "day") return "hour";
@@ -826,7 +843,11 @@ export function DashboardPage({
     userStatus?.install?.has_active_device_token ?? userStatus?.install?.hasActiveDeviceToken,
   );
   // The heatmap hook starts idle with no data, which reads as zero active days for one frame.
-  const heatmapPending = heatmapLoading || (!heatmap && !heatmapError);
+  // A saved map with no activity may be from before the install, so it has to be refreshed first.
+  const heatmapPending =
+    heatmapLoading ||
+    (!heatmap && !heatmapError) ||
+    (heatmapData.source === "cache" && heatmapData.refreshing && activeDays === 0);
   const shouldShowInstall = shouldShowInstallCard({
     publicMode,
     screenshotMode,
@@ -964,6 +985,7 @@ export function DashboardPage({
                 {screen === "readout" ? (
                   <UsageScreen
                     range={rangeLabel}
+                    saved={saved}
                     totals={readTotals}
                     rank={publicMode ? null : (rankBoard?.me?.rank ?? null)}
                     rows={barRows}

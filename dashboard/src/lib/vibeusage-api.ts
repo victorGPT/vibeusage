@@ -28,7 +28,8 @@ const REQUEST_KIND = {
 };
 type AnyRecord = Record<string, any>;
 
-const inFlightGetRequests = new Map<string, Promise<any>>();
+type SharedRequest = { promise: Promise<any>; controller: AbortController; waiters: number };
+const inFlightGetRequests = new Map<string, SharedRequest>();
 const queuedFunctionRequests: Array<() => void> = [];
 let activeFunctionRequests = 0;
 const MAX_CONCURRENT_FUNCTION_REQUESTS = 1;
@@ -469,10 +470,10 @@ async function requestJson({
     fallbackPath,
     params,
     requestKind: normalizedRequestKind,
-    fetchOptions,
   });
 
-  const executeRequest = async () => {
+  const executeRequest = async (signal: AbortSignal) => {
+    const sharedFetchOptions = { ...fetchOptions, signal };
     while (true) {
       try {
         const result = await requestWithFallback({
@@ -480,7 +481,7 @@ async function requestJson({
           primaryPath,
           fallbackPath,
           params,
-          fetchOptions,
+          fetchOptions: sharedFetchOptions,
         });
         clearSessionSoftExpiredIfNeeded({
           hadAccessToken,
@@ -520,7 +521,7 @@ async function requestJson({
                 primaryPath,
                 fallbackPath,
                 params,
-                fetchOptions,
+                fetchOptions: sharedFetchOptions,
               });
               clearSessionSoftExpiredIfNeeded({
                 hadAccessToken: true,
@@ -578,24 +579,46 @@ async function requestJson({
     }
   };
 
-  if (!requestKey) {
-    return await executeRequest();
-  }
+  return await joinRequest(requestKey, executeRequest, fetchOptions?.signal);
+}
 
-  const existing = inFlightGetRequests.get(requestKey);
-  if (existing) {
-    return await existing;
-  }
+// One request on the wire per key. Each caller's signal only takes that caller out; the request itself
+// is aborted, and forgotten so the next caller starts a new one, when nobody is waiting any more.
+function joinRequest(
+  key: string,
+  start: (signal: AbortSignal) => Promise<any>,
+  signal?: AbortSignal,
+) {
+  if (signal?.aborted) return Promise.reject(createAbortError());
 
-  const pending = executeRequest();
-  inFlightGetRequests.set(requestKey, pending);
-  try {
-    return await pending;
-  } finally {
-    if (inFlightGetRequests.get(requestKey) === pending) {
-      inFlightGetRequests.delete(requestKey);
-    }
+  let shared = inFlightGetRequests.get(key);
+  if (!shared) {
+    const controller = new AbortController();
+    shared = { promise: start(controller.signal), controller, waiters: 0 };
+    inFlightGetRequests.set(key, shared);
   }
+  const request = shared;
+  const forget = () => {
+    if (inFlightGetRequests.get(key) === request) inFlightGetRequests.delete(key);
+  };
+
+  request.waiters += 1;
+  return new Promise<any>((resolve, reject) => {
+    const onAbort = () => {
+      reject(createAbortError());
+      request.waiters -= 1;
+      if (request.waiters > 0) return;
+      forget();
+      request.controller.abort();
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    const settle = (finish: (value: any) => void) => (value: any) => {
+      signal?.removeEventListener("abort", onAbort);
+      forget();
+      finish(value);
+    };
+    request.promise.then(settle(resolve), settle(reject));
+  });
 }
 
 async function requestPostJson({
@@ -742,9 +765,7 @@ function buildInFlightGetKey({
   fallbackPath,
   params,
   requestKind,
-  fetchOptions,
 }: AnyRecord = {}) {
-  if (fetchOptions?.signal) return null;
   const normalizedBaseUrl = typeof baseUrl === "string" ? baseUrl.trim() : "";
   const normalizedToken = hasAccessTokenValue(accessToken) ? String(accessToken) : "";
   const normalizedPrimaryPath = typeof primaryPath === "string" ? primaryPath : "";
