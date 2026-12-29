@@ -36,7 +36,6 @@ touches:
   - README.zh-CN.md
   - docs/AI_AGENT_INSTALL.md
   - docs/deployment/freeze.md
-  - docs/pr/2026-04-02-release-0.3.0.md
   - docs/repo-sitemap.md
   - package.json
   - package-lock.json
