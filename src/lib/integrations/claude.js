@@ -40,6 +40,8 @@ module.exports = {
           pluginState.pluginFilesReady || pluginState.marketplaceDeclared
             ? "Run vibeusage init to reconcile plugin"
             : "Run vibeusage init to install plugin",
+        initPreviewStatus: "updated",
+        initPreviewDetail: "Will install plugin",
         pluginState,
       });
     }
@@ -61,6 +63,8 @@ module.exports = {
           : status === "drifted"
             ? "Run vibeusage init to reconcile plugin"
             : "Run vibeusage init to install plugin",
+        initPreviewStatus: "updated",
+        initPreviewDetail: "Will install plugin",
       hookState,
       pluginState,
     });

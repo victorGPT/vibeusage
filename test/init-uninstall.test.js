@@ -760,7 +760,7 @@ test("init then uninstall manages Gemini hooks without removing existing hooks",
 
     const restoredRaw = await fs.readFile(settingsPath, "utf8");
     const restored = JSON.parse(restoredRaw);
-    assert.equal(restored?.tools?.enableHooks, true);
+    assert.equal(restored?.tools?.enableHooks, false);
     assert.deepEqual(restored?.hooks?.disabled, ["existing-disabled"]);
     const restoredSessionEnd = restored?.hooks?.SessionEnd || [];
     const restoredHooks = flattenHookEntries(restoredSessionEnd);

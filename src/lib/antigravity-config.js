@@ -1,8 +1,8 @@
 const os = require("node:os");
 const path = require("node:path");
-const fs = require("node:fs/promises");
 
-const { ensureDir, readJsonStrict, writeJson } = require("./fs");
+const { readJsonStrict } = require("./fs");
+const { isPlainObject, writeUserJson } = require("./user-config");
 const { resolveGeminiConfigDir } = require("./gemini-config");
 
 const DEFAULT_EVENT = "Stop";
@@ -129,11 +129,11 @@ async function upsertAntigravityHook({
 
   const nextBlock = {
     ...prevBlock,
-    enabled: prevBlock.enabled === undefined ? true : true,
+    enabled: true,
     [event]: nextHandlers,
   };
   const nextRoot = { ...root, [hookName]: nextBlock };
-  const backupPath = await writeAntigravityHooks({ hooksPath, hooks: nextRoot });
+  const backupPath = await writeUserJson(hooksPath, nextRoot);
   return { changed: true, skippedReason: null, backupPath };
 }
 
@@ -183,7 +183,7 @@ async function removeAntigravityHook({
     return { removed: false, skippedReason: "hook-missing", backupPath: null };
   }
 
-  const backupPath = await writeAntigravityHooks({ hooksPath, hooks: nextRoot });
+  const backupPath = await writeUserJson(hooksPath, nextRoot);
   return { removed: true, skippedReason: null, backupPath };
 }
 
@@ -220,23 +220,6 @@ function normalizeHandler(handler, { hookCommand, timeout }) {
   return changed ? next : handler;
 }
 
-async function writeAntigravityHooks({ hooksPath, hooks }) {
-  await ensureDir(path.dirname(hooksPath));
-  let backupPath = null;
-  try {
-    const st = await fs.stat(hooksPath);
-    if (st && st.isFile()) {
-      const candidate = `${hooksPath}.bak.${new Date().toISOString().replace(/[:.]/g, "-")}`;
-      await fs.copyFile(hooksPath, candidate);
-      backupPath = candidate;
-    }
-  } catch (_e) {
-    // Ignore missing or unreadable backup source.
-  }
-  await writeJson(hooksPath, hooks);
-  return backupPath;
-}
-
 function firstNonEmpty(values) {
   for (const val of values) {
     if (typeof val === "string" && val.trim().length > 0) return val.trim();
@@ -248,10 +231,6 @@ function expandHome(value, home) {
   if (value === "~") return home;
   if (value.startsWith("~/")) return path.join(home, value.slice(2));
   return value;
-}
-
-function isPlainObject(value) {
-  return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
 
 function quoteArg(value) {

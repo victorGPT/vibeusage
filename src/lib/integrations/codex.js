@@ -33,6 +33,9 @@ module.exports = {
       notifyCmd: ctx.codex.notifyCmd,
       notifyOriginalPath: ctx.codex.notifyOriginalPath,
     });
+    if (result.skippedReason === "config-unreadable") {
+      return action(this, "skipped", false, "config.toml unreadable");
+    }
     return action(
       this,
       result.changed ? "updated" : "set",

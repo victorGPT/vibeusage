@@ -1,73 +1,63 @@
 const fs = require("node:fs/promises");
-const path = require("node:path");
 
-const { ensureDir, readJson, writeJson } = require("./fs");
+const { readJson, writeJson } = require("./fs");
+const { scanTopLevel, parseStringArray, formatStringArray } = require("./toml-config");
+const { writeUserConfig } = require("./user-config");
 
 async function upsertNotify({ configPath, notifyCmd, notifyOriginalPath, configLabel }) {
-  const originalText = await fs.readFile(configPath, "utf8").catch(() => null);
-  if (originalText == null) {
+  const text = await fs.readFile(configPath, "utf8").catch(() => null);
+  if (text == null) {
     const label =
       typeof configLabel === "string" && configLabel.length > 0 ? configLabel : "Config";
     throw new Error(`${label} not found: ${configPath}`);
   }
 
-  const existingNotify = extractNotify(originalText);
-  const already =
-    arraysEqual(existingNotify, notifyCmd) || notifyMentionsScript(originalText, notifyCmd);
-
-  if (!already) {
-    // Persist original notify once (for uninstall + chaining).
-    if (existingNotify && existingNotify.length > 0) {
-      await ensureDir(path.dirname(notifyOriginalPath));
-      const existing = await readJson(notifyOriginalPath);
-      if (!existing) {
-        await writeJson(notifyOriginalPath, {
-          notify: existingNotify,
-          capturedAt: new Date().toISOString(),
-        });
-      }
-    }
-
-    const updated = setNotify(originalText, notifyCmd);
-    const backupPath = `${configPath}.bak.${new Date().toISOString().replace(/[:.]/g, "-")}`;
-    await fs.copyFile(configPath, backupPath);
-    await fs.writeFile(configPath, updated, "utf8");
-    return { changed: true, backupPath };
+  const found = findNotify(text);
+  if (!found) return { changed: false, backupPath: null, skippedReason: "config-unreadable" };
+  if (arraysEqual(found.argv, notifyCmd) || mentionsScript(found.argv, notifyCmd)) {
+    return { changed: false, backupPath: null };
   }
 
-  return { changed: false, backupPath: null };
+  // Record what this install replaces (for uninstall + chaining). A record left by an earlier
+  // install describes a notify the user has since changed, so it is never kept.
+  if (found.entry) {
+    await writeJson(notifyOriginalPath, {
+      notify: found.argv,
+      raw: found.raw,
+      capturedAt: new Date().toISOString(),
+    });
+  } else {
+    await fs.rm(notifyOriginalPath, { force: true });
+  }
+
+  const backupPath = await writeUserConfig(configPath, setNotify(text, found, notifyCmd));
+  return { changed: true, backupPath };
 }
 
 async function restoreNotify({ configPath, notifyOriginalPath, expectedNotify }) {
   const text = await fs.readFile(configPath, "utf8").catch(() => null);
   if (text == null) return { restored: false, skippedReason: "config-missing" };
+  const found = findNotify(text);
+  if (!found) return { restored: false, skippedReason: "config-unreadable" };
 
   const original = await readJson(notifyOriginalPath);
-  const originalNotify = Array.isArray(original?.notify) ? original.notify : null;
-  const currentNotify = extractNotify(text);
+  const updated = arraysEqual(found.argv, expectedNotify)
+    ? withoutOurNotify(text, found.entry, original)
+    : unwrapOurNotify(text, found, expectedNotify, original);
 
-  if (!originalNotify && expectedNotify && !arraysEqual(currentNotify, expectedNotify)) {
-    return { restored: false, skippedReason: "no-backup-not-installed" };
-  }
-
-  const updated = originalNotify ? setNotify(text, originalNotify) : removeNotify(text);
-  if (updated === text) return { restored: false, skippedReason: "no-change" };
-
-  const backupPath = `${configPath}.bak.${new Date().toISOString().replace(/[:.]/g, "-")}`;
-  await fs.copyFile(configPath, backupPath).catch(() => {});
-  await fs.writeFile(configPath, updated, "utf8");
-  return { restored: true, skippedReason: null };
-}
-
-async function loadNotifyOriginal(notifyOriginalPath) {
-  const original = await readJson(notifyOriginalPath);
-  return Array.isArray(original?.notify) ? original.notify : null;
+  if (updated !== text) await writeUserConfig(configPath, updated);
+  await fs.rm(notifyOriginalPath, { force: true });
+  if (updated !== text) return { restored: true, skippedReason: null };
+  return {
+    restored: false,
+    skippedReason: original ? "not-installed" : "no-backup-not-installed",
+  };
 }
 
 async function readNotify(configPath) {
   const text = await fs.readFile(configPath, "utf8").catch(() => null);
   if (text == null) return null;
-  return extractNotify(text);
+  return findNotify(text)?.argv ?? null;
 }
 
 async function upsertCodexNotify({ codexConfigPath, notifyCmd, notifyOriginalPath }) {
@@ -85,10 +75,6 @@ async function restoreCodexNotify({ codexConfigPath, notifyOriginalPath, notifyC
     notifyOriginalPath,
     expectedNotify: notifyCmd,
   });
-}
-
-async function loadCodexNotifyOriginal(notifyOriginalPath) {
-  return loadNotifyOriginal(notifyOriginalPath);
 }
 
 async function readCodexNotify(codexConfigPath) {
@@ -112,239 +98,77 @@ async function restoreEveryCodeNotify({ codeConfigPath, notifyOriginalPath, noti
   });
 }
 
-async function loadEveryCodeNotifyOriginal(notifyOriginalPath) {
-  return loadNotifyOriginal(notifyOriginalPath);
-}
-
 async function readEveryCodeNotify(codeConfigPath) {
   return readNotify(codeConfigPath);
 }
 
-function extractNotify(text) {
-  // Heuristic parse: find a line that starts with "notify =".
-  // Supports single-line arrays:
-  // - notify = ["a", "b"]
-  // And multi-line arrays:
-  // - notify = [
-  //     "a",
-  //     "b"
-  //   ]
-  const lines = text.split(/\r?\n/);
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const m = line.match(/^\s*notify\s*=\s*(.*)\s*$/);
-    if (!m) continue;
-
-    const rhs = (m[1] || "").trim();
-    const literal = readTomlArrayLiteral(lines, i, rhs);
-    if (!literal) continue;
-
-    const parsed = parseTomlStringArray(literal);
-    if (parsed) return parsed;
-  }
-  return null;
+// { entry, raw, argv } of the top-level notify (all null when unset); null when the file is not valid
+// enough to edit. Tables may have their own unrelated `notify` key, so only the top level counts.
+function findNotify(text) {
+  const scan = scanTopLevel(text);
+  if (!scan) return null;
+  const entry = scan.entries.find((item) => item.key === "notify") || null;
+  const raw = entry ? text.slice(entry.valueStart, entry.valueEnd) : null;
+  return { entry, raw, argv: entry ? parseStringArray(raw) : null, tableStart: scan.tableStart };
 }
 
 // Wrappers (e.g. Codex Computer Use) embed our argv JSON-encoded inside one of theirs:
-// `... "--previous-notify", "[\"\\/usr\\/bin\\/env\", ...notify.cjs\"]"`.
-// The minimal argv parser can't unescape that, so match on the raw literal with backslashes dropped.
-function notifyMentionsScript(text, notifyCmd) {
+// `... "--previous-notify", "[\"\\/usr\\/bin\\/env\", ...notify.cjs\"]"`, so ignore backslashes.
+function mentionsScript(argv, notifyCmd) {
   const script = notifyCmd.find((p) => String(p).endsWith("notify.cjs"));
-  if (!script) return false;
+  if (!script || !argv) return false;
   // Whole-path match only: bounded by a quote, whitespace, comma or bracket on both sides.
   const escaped = script.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const re = new RegExp(`(?:^|["'\\s,[])${escaped}(?=["'\\s,\\]]|$)`);
-  const lines = text.split(/\r?\n/);
-  for (let i = 0; i < lines.length; i++) {
-    const m = lines[i].match(/^\s*notify\s*=\s*(.*)\s*$/);
-    if (!m) continue;
-    const literal = readTomlArrayLiteral(lines, i, (m[1] || "").trim());
-    if (literal && re.test(literal.replace(/\\/g, ""))) return true;
-  }
-  return false;
+  return argv.some((arg) => re.test(arg.replace(/\\/g, "")));
 }
 
-function setNotify(text, notifyCmd) {
-  const lines = text.split(/\r?\n/);
-  const notifyLine = `notify = ${formatTomlStringArray(notifyCmd)}`;
+function setNotify(text, { entry, tableStart }, notifyCmd) {
+  const value = formatStringArray(notifyCmd);
+  if (entry) return splice(text, entry.valueStart, entry.valueEnd, value);
 
-  const out = [];
-  let replaced = false;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const m = line.match(/^\s*notify\s*=\s*(.*)\s*$/);
-    if (m) {
-      if (!replaced) {
-        out.push(notifyLine);
-        replaced = true;
-      }
-
-      const rhs = (m[1] || "").trim();
-      i = findTomlArrayBlockEnd(lines, i, rhs);
-      continue;
-    }
-    out.push(line);
-  }
-
-  if (!replaced) {
-    // Insert at top-level, before the first table header.
-    const firstTableIdx = out.findIndex((l) => /^\s*\[/.test(l));
-    const headerIdx = firstTableIdx === -1 ? out.length : firstTableIdx;
-    out.splice(headerIdx, 0, notifyLine);
-  }
-
-  return out.join("\n").replace(/\n+$/, "\n");
+  // Insert at top-level, before the first table header.
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  const at = tableStart ?? text.length;
+  const line = `notify = ${value}`;
+  const continuesLine = at > 0 && at === text.length && !text.endsWith("\n");
+  return splice(text, at, at, continuesLine ? eol + line : line + eol);
 }
 
-function removeNotify(text) {
-  const lines = text.split(/\r?\n/);
-  const out = [];
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const m = line.match(/^\s*notify\s*=\s*(.*)\s*$/);
-    if (m) {
-      const rhs = (m[1] || "").trim();
-      i = findTomlArrayBlockEnd(lines, i, rhs);
-      continue;
-    }
-    out.push(line);
+function withoutOurNotify(text, entry, original) {
+  if (typeof original?.raw === "string") {
+    return splice(text, entry.valueStart, entry.valueEnd, original.raw);
   }
-  return out.join("\n").replace(/\n+$/, "\n");
+  // Records written before `raw` existed.
+  if (Array.isArray(original?.notify)) {
+    return splice(text, entry.valueStart, entry.valueEnd, formatStringArray(original.notify));
+  }
+  const endsLine = text[entry.end - 1] === "\n";
+  const before = text.slice(0, entry.start);
+  return (endsLine ? before : before.replace(/\r?\n$/, "")) + text.slice(entry.end);
 }
 
-function parseTomlStringArray(rhs) {
-  // Minimal parser for ["a", "b"] string arrays.
-  // Assumes there are no escapes in strings (good enough for our usage).
-  if (!rhs.startsWith("[") || !rhs.endsWith("]")) return null;
-  const inner = rhs.slice(1, -1).trim();
-  if (!inner) return [];
-
-  const parts = [];
-  let current = "";
-  let inString = false;
-  let quote = null;
-  for (let i = 0; i < inner.length; i++) {
-    const ch = inner[i];
-    if (!inString) {
-      if (ch === '"' || ch === "'") {
-        inString = true;
-        quote = ch;
-        current = "";
-      }
-      continue;
-    }
-    if (ch === quote) {
-      parts.push(current);
-      inString = false;
-      quote = null;
-      continue;
-    }
-    current += ch;
-  }
-
-  return parts.length > 0 ? parts : null;
+// A third-party wrapper took over notify after we were installed. Keep it, and hand it back the
+// command we had replaced instead of our script, which uninstall deletes.
+function unwrapOurNotify(text, { entry, argv }, notifyCmd, original) {
+  if (!argv || !Array.isArray(original?.notify)) return text;
+  const next = argv.map((arg) =>
+    arraysEqual(parseJson(arg), notifyCmd) ? JSON.stringify(original.notify) : arg,
+  );
+  if (arraysEqual(next, argv)) return text;
+  return splice(text, entry.valueStart, entry.valueEnd, formatStringArray(next));
 }
 
-function formatTomlStringArray(arr) {
-  return `[${arr.map((s) => JSON.stringify(String(s))).join(", ")}]`;
+function splice(text, start, end, replacement) {
+  return text.slice(0, start) + replacement + text.slice(end);
 }
 
-function readTomlArrayLiteral(lines, startIndex, rhs) {
-  const first = rhs.trim();
-  if (!first.startsWith("[")) return null;
-
-  let inString = false;
-  let quote = null;
-  let depth = 0;
-  let sawOpen = false;
-
-  function scanChunk(chunk) {
-    for (let i = 0; i < chunk.length; i++) {
-      const ch = chunk[i];
-      if (!inString) {
-        if (ch === '"' || ch === "'") {
-          inString = true;
-          quote = ch;
-          continue;
-        }
-        if (ch === "[") {
-          depth += 1;
-          sawOpen = true;
-          continue;
-        }
-        if (ch === "]") {
-          depth -= 1;
-          if (sawOpen && depth === 0) return i;
-        }
-        continue;
-      }
-      if (ch === quote) {
-        inString = false;
-        quote = null;
-      }
-    }
-    return -1;
+function parseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch (_err) {
+    return null;
   }
-
-  const parts = [first];
-  let endPos = scanChunk(first);
-  if (endPos !== -1) return first.slice(0, endPos + 1).trim();
-
-  for (let j = startIndex + 1; j < lines.length; j++) {
-    const line = lines[j];
-    endPos = scanChunk(line);
-    if (endPos !== -1) {
-      parts.push(line.slice(0, endPos + 1));
-      return parts.join("\n").trim();
-    }
-    parts.push(line);
-  }
-
-  return null;
-}
-
-function findTomlArrayBlockEnd(lines, startIndex, rhs) {
-  const first = rhs.trim();
-  if (!first.startsWith("[")) return startIndex;
-
-  let inString = false;
-  let quote = null;
-  let depth = 0;
-  let sawOpen = false;
-
-  function scanChunk(chunk) {
-    for (let i = 0; i < chunk.length; i++) {
-      const ch = chunk[i];
-      if (!inString) {
-        if (ch === '"' || ch === "'") {
-          inString = true;
-          quote = ch;
-          continue;
-        }
-        if (ch === "[") {
-          depth += 1;
-          sawOpen = true;
-          continue;
-        }
-        if (ch === "]") {
-          depth -= 1;
-          if (sawOpen && depth === 0) return true;
-        }
-        continue;
-      }
-      if (ch === quote) {
-        inString = false;
-        quote = null;
-      }
-    }
-    return false;
-  }
-
-  if (scanChunk(first)) return startIndex;
-  for (let j = startIndex + 1; j < lines.length; j++) {
-    if (scanChunk(lines[j])) return j;
-  }
-  return startIndex;
 }
 
 function arraysEqual(a, b) {
@@ -357,14 +181,11 @@ function arraysEqual(a, b) {
 module.exports = {
   upsertNotify,
   restoreNotify,
-  loadNotifyOriginal,
   readNotify,
   upsertCodexNotify,
   restoreCodexNotify,
-  loadCodexNotifyOriginal,
   readCodexNotify,
   upsertEveryCodeNotify,
   restoreEveryCodeNotify,
-  loadEveryCodeNotifyOriginal,
   readEveryCodeNotify,
 };

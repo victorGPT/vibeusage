@@ -2,12 +2,14 @@ const os = require("node:os");
 const path = require("node:path");
 const fs = require("node:fs/promises");
 
-const { ensureDir } = require("./fs");
+const { scanTopLevel } = require("./toml-config");
+const { writeUserConfig } = require("./user-config");
 
 const DEFAULT_EVENTS = ["SessionEnd", "Stop"];
 const DEFAULT_TIMEOUT = 30;
 const MANAGED_START = "# --- vibeusage Kimi hooks START (managed, do not edit) ---";
 const MANAGED_END = "# --- vibeusage Kimi hooks END ---";
+const TABLE_HEADER = "[[hooks]]";
 
 function resolveKimiConfigDir({ home = os.homedir(), env = process.env } = {}) {
   const explicit = typeof env.KIMI_HOME === "string" ? env.KIMI_HOME.trim() : "";
@@ -39,14 +41,16 @@ async function upsertKimiHook({
 }) {
   const existing = await readFileOrEmpty(configPath);
   const normalizedEvents = normalizeEvents(events);
-  const nextBlock = buildManagedBlock({
+  const content = applyManagedBlock(existing, {
     hookCommand,
     events: normalizedEvents,
     timeout: normalizeTimeout(timeout),
   });
-  const { content, changed } = replaceManagedBlock(existing, nextBlock);
-  if (!changed) return { changed: false, backupPath: null };
-  const backupPath = await writeWithBackup({ configPath, content });
+  if (content === null) {
+    return { changed: false, skippedReason: "config-unreadable", backupPath: null };
+  }
+  if (content === existing) return { changed: false, backupPath: null };
+  const backupPath = await writeUserConfig(configPath, content);
   return { changed: true, backupPath };
 }
 
@@ -55,7 +59,7 @@ async function removeKimiHook({ configPath }) {
   if (!existing) return { removed: false, skippedReason: "config-missing", backupPath: null };
   const { content, changed } = stripManagedBlock(existing);
   if (!changed) return { removed: false, skippedReason: "hook-missing", backupPath: null };
-  const backupPath = await writeWithBackup({ configPath, content });
+  const backupPath = await writeUserConfig(configPath, content);
   return { removed: true, skippedReason: null, backupPath };
 }
 
@@ -87,6 +91,7 @@ async function probeKimiHook({
     hookCommand,
     events: normalizeEvents(events),
     timeout: normalizeTimeout(timeout),
+    inline: Boolean(findInlineHooks(existing)),
   });
   return {
     configured: block === expected,
@@ -95,41 +100,49 @@ async function probeKimiHook({
   };
 }
 
-function buildManagedBlock({ hookCommand, events, timeout }) {
+function buildManagedBlock({ hookCommand, events, timeout, inline = false }) {
   const lines = [MANAGED_START];
   for (const event of events) {
-    lines.push(
-      "[[hooks]]",
+    const fields = [
       `event = ${tomlString(event)}`,
       `command = ${tomlString(hookCommand)}`,
       `timeout = ${timeout}`,
-    );
-    lines.push("");
+    ];
+    if (inline) lines.push(`{ ${fields.join(", ")} },`);
+    else lines.push(TABLE_HEADER, ...fields, "");
   }
   lines.push(MANAGED_END);
   return lines.join("\n");
 }
 
-function replaceManagedBlock(existing, nextBlock) {
-  const startIdx = existing.indexOf(MANAGED_START);
-  const endIdx = existing.indexOf(MANAGED_END);
+// A user's `hooks = [...]` key. TOML forbids extending it with [[hooks]] tables (the whole file stops
+// parsing), so our entries then have to go inside that array.
+function findInlineHooks(text) {
+  const entry = scanTopLevel(text)?.entries.find((item) => item.key === "hooks");
+  return entry && text[entry.valueStart] === "[" ? entry : null;
+}
 
-  if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
-    const blockEnd = endIdx + MANAGED_END.length;
-    const current = existing.slice(startIdx, blockEnd);
-    if (current === nextBlock) return { content: existing, changed: false };
-    const before = existing.slice(0, startIdx);
-    let after = existing.slice(blockEnd);
-    if (after.startsWith("\n")) after = after.slice(1);
-    const beforeTrimmed = before.replace(/\n+$/, "");
-    const prefix = beforeTrimmed.length > 0 ? `${beforeTrimmed}\n\n` : "";
-    const suffix = after.length > 0 ? `\n\n${after.replace(/^\n+/, "")}` : "\n";
-    return { content: `${prefix}${nextBlock}${suffix}`, changed: true };
+// The config with our block in place and up to date; null when it is not valid enough to edit.
+function applyManagedBlock(existing, options) {
+  if (!scanTopLevel(existing)) return null;
+  const inline = Boolean(findInlineHooks(existing));
+  const nextBlock = buildManagedBlock({ ...options, inline });
+  const current = extractManagedBlock(existing);
+  if (current !== null && isInlineBlock(current) === inline) {
+    return existing.replace(current, () => nextBlock);
   }
 
-  const base = existing.replace(/\n+$/, "");
-  const prefix = base.length > 0 ? `${base}\n\n` : "";
-  return { content: `${prefix}${nextBlock}\n`, changed: true };
+  const base = current === null ? existing : stripManagedBlock(existing).content;
+  if (inline) {
+    const at = findInlineHooks(base).valueStart + 1;
+    return `${base.slice(0, at)}\n${nextBlock}\n${base.slice(at)}`;
+  }
+  const trimmed = base.replace(/\n+$/, "");
+  return `${trimmed.length > 0 ? `${trimmed}\n\n` : ""}${nextBlock}\n`;
+}
+
+function isInlineBlock(block) {
+  return !block.includes(TABLE_HEADER);
 }
 
 function stripManagedBlock(existing) {
@@ -139,6 +152,10 @@ function stripManagedBlock(existing) {
     return { content: existing, changed: false };
   }
   const blockEnd = endIdx + MANAGED_END.length;
+  if (isInlineBlock(existing.slice(startIdx, blockEnd))) {
+    const head = existing.slice(0, startIdx).replace(/\n$/, "");
+    return { content: head + existing.slice(blockEnd).replace(/^\n/, ""), changed: true };
+  }
   const before = existing.slice(0, startIdx).replace(/\n+$/, "");
   let after = existing.slice(blockEnd);
   after = after.replace(/^\n+/, "");
@@ -195,22 +212,6 @@ async function readFileOrEmpty(filePath) {
     if (err && err.code === "ENOENT") return "";
     throw err;
   }
-}
-
-async function writeWithBackup({ configPath, content }) {
-  await ensureDir(path.dirname(configPath));
-  let backupPath = null;
-  try {
-    const st = await fs.stat(configPath);
-    if (st && st.isFile()) {
-      backupPath = `${configPath}.bak.${new Date().toISOString().replace(/[:.]/g, "-")}`;
-      await fs.copyFile(configPath, backupPath);
-    }
-  } catch (_e) {
-    // no existing file
-  }
-  await fs.writeFile(configPath, content, "utf8");
-  return backupPath;
 }
 
 module.exports = {

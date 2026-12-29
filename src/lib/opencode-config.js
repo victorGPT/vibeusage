@@ -3,7 +3,7 @@ const path = require("node:path");
 const fs = require("node:fs/promises");
 const { execFileSync } = require("node:child_process");
 
-const { ensureDir } = require("./fs");
+const { writeUserConfig } = require("./user-config");
 
 const DEFAULT_PLUGIN_NAME = "vibeusage-tracker.js";
 const PLUGIN_MARKER = "VIBEUSAGE_TRACKER_PLUGIN";
@@ -106,15 +106,7 @@ async function upsertOpencodePlugin({
     return { changed: false, pluginPath, skippedReason: null };
   }
 
-  await ensureDir(pluginDir);
-
-  let backupPath = null;
-  if (existing != null) {
-    backupPath = `${pluginPath}.bak.${new Date().toISOString().replace(/[:.]/g, "-")}`;
-    await fs.copyFile(pluginPath, backupPath).catch(() => {});
-  }
-
-  await fs.writeFile(pluginPath, next, "utf8");
+  const backupPath = await writeUserConfig(pluginPath, next);
   return { changed: true, pluginPath, backupPath, skippedReason: null };
 }
 

@@ -72,6 +72,10 @@ async function createIntegrationContext({
       configDir: geminiConfigDir,
       settingsPath: resolveGeminiSettingsPath({ configDir: geminiConfigDir }),
       hookCommand: buildGeminiHookCommand(resolvedNotifyPath),
+      originalPath: path.join(
+        resolvedTrackerPaths.trackerDir,
+        "gemini_settings_original.json",
+      ),
     },
     antigravity: {
       appDirs: antigravityAppDirs,
