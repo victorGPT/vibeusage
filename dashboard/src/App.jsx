@@ -30,6 +30,7 @@ import {
 } from "./lib/auth-storage";
 import { getAccessTokenUserId, isLikelyExpiredAccessToken } from "./lib/auth-token";
 import { getInsforgeBaseUrl } from "./lib/config";
+import { clearDashboardCaches } from "./lib/dashboard-cache";
 import { resolveCurrentIdentity } from "./lib/current-identity";
 import {
   getCurrentInsforgeSession,
@@ -52,6 +53,10 @@ function buildAuthEntryUrl(basePath, nextPath) {
   const params = new URLSearchParams();
   params.set("next", nextPath);
   return `${basePath}?${params.toString()}`;
+}
+
+function getSessionUserId(session) {
+  return session?.user?.id ?? getAccessTokenUserId(session?.accessToken);
 }
 
 const DashboardPage = React.lazy(() =>
@@ -84,6 +89,11 @@ export default function App() {
     getInsforgeSessionSnapshot,
     getInsforgeSessionSnapshot,
   );
+  const hasInsforgeSession = Boolean(
+    insforgeSession?.accessToken && !isLikelyExpiredAccessToken(insforgeSession.accessToken),
+  );
+  const sessionUserId = getSessionUserId(insforgeSession);
+  const sessionEmail = insforgeSession?.user?.email ?? null;
   const [currentIdentity, setCurrentIdentity] = useState(undefined);
   const [sessionExpired, setSessionExpired] = useState(() => loadSessionExpired());
   const [sessionSoftExpired, setSessionSoftExpired] = useState(() => loadSessionSoftExpired());
@@ -151,15 +161,14 @@ export default function App() {
       return;
     }
 
-    const sessionToken = insforgeSession?.accessToken ?? null;
-    if (!sessionToken || isLikelyExpiredAccessToken(sessionToken)) {
+    if (!hasInsforgeSession) {
       setCurrentIdentity(null);
       return;
     }
 
     let active = true;
     setCurrentIdentity(undefined);
-    resolveCurrentIdentity(insforgeSession)
+    resolveCurrentIdentity(getInsforgeSessionSnapshot())
       .then((identity) => {
         if (!active) return;
         setCurrentIdentity(identity);
@@ -172,7 +181,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [insforgeLoaded, insforgeSession]);
+  }, [hasInsforgeSession, insforgeLoaded, sessionUserId]);
 
   useEffect(() => {
     return subscribeSessionExpired((next) => {
@@ -198,19 +207,15 @@ export default function App() {
   }, [insforgeLoaded, insforgeSession, sessionSoftExpired]);
 
   const getInsforgeAccessToken = useCallback(async () => {
-    const fallbackToken = !isLikelyExpiredAccessToken(insforgeSession?.accessToken)
-      ? (insforgeSession?.accessToken ?? null)
-      : null;
-    if (fallbackToken) {
-      return fallbackToken;
+    let session = getInsforgeSessionSnapshot();
+    if (!session?.accessToken || isLikelyExpiredAccessToken(session.accessToken)) {
+      session = await getCurrentInsforgeSession();
     }
-    const session = await getCurrentInsforgeSession();
     const sessionToken = session?.accessToken ?? null;
-    if (!isLikelyExpiredAccessToken(sessionToken)) {
-      return sessionToken;
-    }
-    return null;
-  }, [insforgeSession]);
+    if (!sessionToken || isLikelyExpiredAccessToken(sessionToken)) return null;
+    // Another account may have signed in while this one's request was waiting for a token.
+    return getSessionUserId(session) === sessionUserId ? sessionToken : null;
+  }, [sessionUserId]);
 
   useEffect(() => {
     if (!sessionSoftExpired) return () => {};
@@ -263,20 +268,6 @@ export default function App() {
     };
   }, [baseUrl, insforgeLoaded, insforgeSession?.accessToken, sessionSoftExpired]);
 
-  const insforgeAuth = useMemo(() => {
-    const sessionToken = insforgeSession?.accessToken ?? null;
-    if (!sessionToken || isLikelyExpiredAccessToken(sessionToken)) return null;
-    const user = insforgeSession.user;
-    const userId = user?.id ?? getAccessTokenUserId(sessionToken);
-    return {
-      accessToken: sessionToken,
-      getAccessToken: getInsforgeAccessToken,
-      userId,
-      email: user?.email ?? null,
-      savedAt: new Date().toISOString(),
-    };
-  }, [getInsforgeAccessToken, insforgeSession]);
-
   const redirectOnceRef = useRef(false);
   useEffect(() => {
     if (redirectOnceRef.current) return;
@@ -286,13 +277,11 @@ export default function App() {
     }
     const target = resolveRedirectTarget(window.location.search);
     if (target) {
-      const user = insforgeSession.user;
-      const userId = user?.id ?? getAccessTokenUserId(sessionToken);
       redirectOnceRef.current = true;
       const redirectUrl = buildRedirectUrl(target, {
         accessToken: sessionToken,
-        userId,
-        email: user?.email ?? null,
+        userId: getSessionUserId(insforgeSession),
+        email: insforgeSession.user?.email ?? null,
       });
       window.location.assign(redirectUrl);
       return;
@@ -307,21 +296,30 @@ export default function App() {
     navigate(destination, { replace: true });
   }, [insforgeSession, navigate, sessionExpired]);
 
-  const hasInsforgeSession = Boolean(
-    insforgeSession?.accessToken && !isLikelyExpiredAccessToken(insforgeSession.accessToken),
-  );
+  // Access tokens live for minutes, so a reopened tab usually starts with an expired one. While it is
+  // being refreshed the account is already known, and its saved panels can show.
+  const restoringSession =
+    !insforgeLoaded &&
+    !sessionSoftExpired &&
+    Boolean(insforgeSession?.accessToken && sessionUserId);
   // Data API calls only require access token. User profile fields can be absent on
   // some mobile restore paths, so don't block signed-in state on `session.user`.
-  const signedIn = hasInsforgeSession;
+  const signedIn = hasInsforgeSession || restoringSession;
+  // Changes with the account, not with its token: a refreshed token is no reason to load it all again.
   const auth = useMemo(() => {
-    if (!hasInsforgeSession) return null;
-    return insforgeAuth;
-  }, [hasInsforgeSession, insforgeAuth]);
+    if (!signedIn) return null;
+    return { getAccessToken: getInsforgeAccessToken, userId: sessionUserId, email: sessionEmail };
+  }, [getInsforgeAccessToken, sessionEmail, sessionUserId, signedIn]);
+
+  useEffect(() => {
+    if (hasInsforgeSession) clearDashboardCaches({ keep: sessionUserId || sessionEmail });
+  }, [hasInsforgeSession, sessionEmail, sessionUserId]);
 
   useEffect(() => {
     if (!insforgeLoaded) return;
     if (hasInsforgeSession) return;
     if (sessionSoftExpired) return;
+    clearDashboardCaches();
     clearInsforgePersistentStorage();
     clearAuthStorage();
     clearSessionExpired();
@@ -333,6 +331,7 @@ export default function App() {
       try {
         await insforgeAuthClient.auth.signOut();
       } finally {
+        clearDashboardCaches();
         clearInsforgePersistentStorage();
         clearAuthStorage();
         clearSessionExpired();
@@ -399,6 +398,7 @@ export default function App() {
     !agentResourceMode &&
     !mockEnabled &&
     !sessionSoftExpired &&
+    !restoringSession &&
     (!insforgeLoaded || insforgeSession === undefined);
   const gate = resolveAuthGate({
     publicMode,

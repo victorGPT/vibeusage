@@ -218,7 +218,8 @@ describe("DashboardPage device controls", () => {
     expect(trendHook.useTrendData.mock.calls.at(-1)?.[0].period).toBe("week");
     await user.click(total);
     await waitFor(() => expect(trendHook.useTrendData.mock.calls.at(-1)?.[0].period).toBe("total"));
-    expect(usageDataHook.useUsageData.mock.calls.at(-1)?.[0].includeDaily).toBe(false);
+    const { from, to } = trendHook.useTrendData.mock.calls.at(-1)[0];
+    expect(usageDataHook.useUsageData.mock.calls.at(-1)?.[0]).toMatchObject({ from, to });
     for (const [args] of recentUsageHook.useRecentUsageData.mock.calls) {
       expect(args).not.toHaveProperty("from");
       expect(args).not.toHaveProperty("to");
@@ -343,6 +344,37 @@ describe("DashboardPage owner states", () => {
     vibeusageApi.requestInstallLinkCode.mockResolvedValue({ link_code: "lc-42", expires_at: new Date(Date.now() + 3_600_000).toISOString() });
     renderOwner();
     expect(await screen.findByText("npx --yes vibeusage init --link-code lc-42")).toBeInTheDocument();
+  });
+
+  it("says since when the figures are saved until every saved panel is replaced", async () => {
+    const saved = { source: "cache", refreshing: true };
+    const notice = () => document.querySelector('[data-vu1="freshness"]').textContent;
+    const show = (usageStatus, heatmapStatus) => {
+      usageDataHook.useUsageData.mockReturnValue({ ...usage({ total_tokens: "42" }), ...usageStatus });
+      heatmapHook.useActivityHeatmap.mockReturnValue({ ...activity(1), ...heatmapStatus });
+      return <DashboardPage baseUrl="https://example.com" auth="token" signedIn signOut={vi.fn()} />;
+    };
+    const earlier = new Date(2026, 2, 6, 14, 2).toISOString();
+    const later = new Date(2026, 2, 7, 9, 5).toISOString();
+    const { rerender } = render(show({ ...saved, fetchedAt: later }, { ...saved, fetchedAt: earlier }));
+    expect(notice()).toBe("Saved Mar 6, 14:02 · updating");
+    rerender(show({ ...saved, fetchedAt: later }, {}));
+    expect(notice()).toBe("Saved Mar 7, 09:05 · updating");
+    rerender(show({ ...saved, refreshing: false, fetchedAt: later }, {}));
+    expect(notice()).toBe("Saved Mar 7, 09:05 · could not update");
+    rerender(show({}, {}));
+    expect(notice()).toBe("");
+  });
+
+  it("does not offer the install card on the word of a saved, empty activity map", async () => {
+    usageDataHook.useUsageData.mockReturnValue(usage({ total_tokens: "0" }));
+    const map = { ...activity(0), source: "cache", fetchedAt: "2026-03-06T00:00:00Z" };
+    heatmapHook.useActivityHeatmap.mockReturnValue({ ...map, refreshing: true });
+    const { rerender } = renderOwner();
+    expect(screen.getByRole("tab", { name: "Usage" })).toBeInTheDocument();
+    heatmapHook.useActivityHeatmap.mockReturnValue(activity(0));
+    rerender(<DashboardPage baseUrl="https://example.com" auth="token" signedIn signOut={vi.fn()} />);
+    expect(screen.queryByRole("tab", { name: "Usage" })).toBeNull();
   });
 
   it("disables Copy share link once the public profile is turned off", async () => {

@@ -15,6 +15,7 @@
     "verify:share-clipboard": "node scripts/verify-share-clipboard.mjs",
     "guardrail:design": "node scripts/check-design-ssot.mjs",
     "audit:ui": "node scripts/audit-ui.mjs",
+    "audit:first-paint": "node scripts/audit-first-paint.mjs",
     "pretest": "npm run guardrail:design",
     "test": "vitest run",
     "test:watch": "vitest"

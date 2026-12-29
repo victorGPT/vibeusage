@@ -18,11 +18,11 @@ export type UsageTotals = {
   total_cost_usd?: TokenCount;
 };
 
-// useUsageData().daily and useTrendData().rows
+// useTrendData().rows
 export type DailyRow = UsageTotals & { day?: string; hour?: string; month?: string; missing?: boolean; future?: boolean };
 export type DateKey = "day" | "hour" | "month";
 
-// useUsageData().rolling
+// useRecentUsageData().rolling
 type RollingWindow = { totals?: { billable_total_tokens?: TokenCount }; avg_per_active_day?: TokenCount };
 export type UsageRolling = { last_7d?: RollingWindow; last_30d?: RollingWindow };
 
