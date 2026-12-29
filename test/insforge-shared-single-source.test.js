@@ -74,8 +74,10 @@ test("insforge-src/shared holds only .mjs modules, and every one is in the build
   assert.deepEqual(files.filter((file) => !metafile.inputs[file]), []);
 });
 
-test("code, tests and sitemap reference only shared modules that exist", () => {
-  const files = ["insforge-src", "scripts", "test"]
+// test/ is not scanned: a test that loads a missing module already fails when it
+// runs, while a path a test only uses as sample data is not a reference.
+test("backend source, scripts and sitemap reference only shared modules that exist", () => {
+  const files = ["insforge-src", "scripts"]
     .flatMap((dir) => listFiles(path.join(ROOT, dir)))
     .filter((file) => MODULE_EXT.test(file));
   files.push(path.join(ROOT, "docs", "repo-sitemap.md"));
