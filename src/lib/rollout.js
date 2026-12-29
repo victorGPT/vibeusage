@@ -1,3 +1,4 @@
+const crypto = require("node:crypto");
 const fs = require("node:fs/promises");
 const fssync = require("node:fs");
 const os = require("node:os");
@@ -14,6 +15,95 @@ const { hashRepoRoot, resolveGitHubPublicStatus } = require("./vibeusage-public-
 const DEFAULT_SOURCE = "codex";
 const DEFAULT_MODEL = "unknown";
 const BUCKET_SEPARATOR = "|";
+const HALF_HOUR_MS = 30 * 60 * 1000;
+
+const LOG_TAIL_BYTES = 1024;
+
+// What one log has contributed so far. `sync --rebuild` needs it to tell which
+// hours a log that is gone may have left behind:
+// - the half hours from the first to the last one it can have counted into,
+//   as numbers since 1970. The parsers add the time of every usage line they
+//   see, before deduplication, because an earlier release may have counted a
+//   line that is skipped today;
+// - a hash of the last bytes read, to recognize a log that was replaced.
+//
+// Stored per file cursor as `hours: "<first>-<last>@<offset>#<hash>"`, without
+// "<first>-<last>" if there was no usage. The offset ties it to the bytes it
+// describes: 0.8.2 carries unknown fields along while it reads on, which must
+// not pass for up to date.
+class LogHours {
+  constructor(first = Infinity, last = -Infinity, tailHash = null) {
+    this.first = first;
+    this.last = last;
+    this.tailHash = tailHash;
+  }
+
+  static read(cursor) {
+    const match = /^(?:(\d+)-(\d+))?@(\d+)#(\w+)$/.exec(cursor?.hours || "");
+    if (!match || Number(match[3]) !== cursor.offset) return null;
+    const [first, last] = match[1] ? [Number(match[1]), Number(match[2])] : [];
+    return new LogHours(first, last, match[4]);
+  }
+
+  get isEmpty() {
+    return this.first > this.last;
+  }
+
+  add(hourStart) {
+    const index = Date.parse(hourStart) / HALF_HOUR_MS;
+    if (index < this.first) this.first = index;
+    if (index > this.last) this.last = index;
+  }
+
+  format(offset, tailHash) {
+    return `${this.isEmpty ? "" : `${this.first}-${this.last}`}@${offset}#${tailHash}`;
+  }
+}
+
+// Hash of the bytes right before `offset`; null if the file does not have them.
+async function hashLogTail(filePath, offset) {
+  if (offset === 0) return "0";
+  const fh = await fs.open(filePath, "r").catch(() => null);
+  if (!fh) return null;
+  try {
+    const buf = Buffer.alloc(Math.min(offset, LOG_TAIL_BYTES));
+    const { bytesRead } = await fh.read(buf, 0, buf.length, offset - buf.length);
+    if (bytesRead < buf.length) return null;
+    return crypto.createHash("sha256").update(buf).digest("hex").slice(0, 12);
+  } finally {
+    await fh.close();
+  }
+}
+
+// Runs `parse` and returns its result with the cursor field described above. A
+// cursor without a valid one (written by 0.8.2 or earlier) gets it by reading
+// the whole log once more through `rescan`, which must count into scratch state.
+async function parseWithHours({ filePath, inode, prev, startOffset, parse, rescan }) {
+  const known = LogHours.read(prev);
+  const hours = known || new LogHours();
+  const result = await parse(hours);
+  const { endOffset } = result;
+  if (known && prev.inode === inode && prev.offset === endOffset) {
+    return { result, hoursField: { hours: prev.hours } };
+  }
+  if (!known && startOffset > 0) {
+    // Falls short if the log vanished or shrank meanwhile: then it stays unknown.
+    const rescanned = await rescan(hours);
+    if (rescanned.endOffset < Math.min(startOffset, endOffset)) return { result, hoursField: {} };
+  }
+  const tailHash = await hashLogTail(filePath, endOffset);
+  return { result, hoursField: tailHash ? { hours: hours.format(endOffset, tailHash) } : {} };
+}
+
+function scratchState() {
+  return {
+    startOffset: 0,
+    hourlyState: { buckets: {} },
+    touchedBuckets: new Set(),
+    projectState: null,
+    projectTouchedBuckets: null,
+  };
+}
 
 async function listRolloutFiles(sessionsDir) {
   const out = [];
@@ -217,22 +307,32 @@ async function parseRolloutIncremental({
     const projectRef = projectContext?.projectRef || null;
     const projectKey = projectContext?.projectKey || null;
 
-    const result = await parseRolloutFile({
+    const { result, hoursField } = await parseWithHours({
       filePath,
+      inode,
+      prev,
       startOffset,
-      lastTotal,
-      lastModel,
-      lastCwd,
-      hourlyState,
-      touchedBuckets,
-      source: fileSource,
-      projectState,
-      projectTouchedBuckets,
-      projectRef,
-      projectKey,
-      projectMetaCache,
-      publicRepoCache,
-      publicRepoResolver,
+      parse: (hours) =>
+        parseRolloutFile({
+          filePath,
+          startOffset,
+          lastTotal,
+          lastModel,
+          lastCwd,
+          hours,
+          hourlyState,
+          touchedBuckets,
+          source: fileSource,
+          projectState,
+          projectTouchedBuckets,
+          projectRef,
+          projectKey,
+          projectMetaCache,
+          publicRepoCache,
+          publicRepoResolver,
+        }),
+      rescan: (hours) =>
+        parseRolloutFile({ ...scratchState(), filePath, source: fileSource, hours }),
     });
 
     cursors.files[key] = {
@@ -241,6 +341,7 @@ async function parseRolloutIncremental({
       lastTotal: result.lastTotal,
       lastModel: result.lastModel,
       ...(result.lastCwd ? { lastCwd: result.lastCwd } : {}),
+      ...hoursField,
       updatedAt: new Date().toISOString(),
     };
 
@@ -334,23 +435,34 @@ async function parseClaudeIncremental({
     const projectRef = projectContext?.projectRef || null;
     const projectKey = projectContext?.projectKey || null;
 
-    const result = await parseClaudeFile({
+    const { result, hoursField } = await parseWithHours({
       filePath,
+      inode,
+      prev,
       startOffset,
-      hourlyState,
-      touchedBuckets,
-      source: fileSource,
-      projectState,
-      projectTouchedBuckets,
-      projectRef,
-      projectKey,
-      priorSeenIds,
+      parse: (hours) =>
+        parseClaudeFile({
+          filePath,
+          startOffset,
+          hours,
+          hourlyState,
+          touchedBuckets,
+          source: fileSource,
+          projectState,
+          projectTouchedBuckets,
+          projectRef,
+          projectKey,
+          priorSeenIds,
+        }),
+      rescan: (hours) =>
+        parseClaudeFile({ ...scratchState(), filePath, source: fileSource, hours }),
     });
 
     cursors.files[key] = {
       inode,
       offset: result.endOffset,
       seenIds: result.seenIds,
+      ...hoursField,
       updatedAt: new Date().toISOString(),
     };
 
@@ -540,7 +652,7 @@ async function parsePiIncremental(opts) {
   const result = await parseJsonlFilesIncremental({
     ...opts,
     defaultSourceId: "pi",
-    parseFile: (args) => parsePiFile({ ...args, seen }),
+    parseFile: (args) => parsePiFile({ seen, ...args }),
     projectStartDir: readPiSessionCwd,
   });
   cursors.piSeen = [...seen].slice(-PI_SEEN_LIMIT);
@@ -579,7 +691,7 @@ async function parseAntigravityIncremental(opts, { seenLimit = ANTIGRAVITY_SEEN_
   const result = await parseJsonlFilesIncremental({
     ...opts,
     defaultSourceId: "antigravity",
-    parseFile: (args) => parseAntigravityFile({ ...args, seen }),
+    parseFile: (args) => parseAntigravityFile({ seen, ...args }),
     projectStartDir: async (filePath) => {
       if (!workspaceMap) return null;
       const cid = extractAntigravityConversationId(filePath);
@@ -654,26 +766,43 @@ async function parseJsonlFilesIncremental({
     const projectRef = projectContext?.projectRef || null;
     const projectKey = projectContext?.projectKey || null;
 
-    const result = await parseFile({
+    const { result, hoursField } = await parseWithHours({
       filePath,
+      inode,
+      prev,
       startOffset,
-      prevCursor: startOffset > 0 ? prev : null,
-      hourlyState,
-      touchedBuckets,
-      source: fileSource,
-      projectState,
-      projectTouchedBuckets,
-      projectRef,
-      projectKey,
+      parse: (hours) =>
+        parseFile({
+          filePath,
+          startOffset,
+          prevCursor: startOffset > 0 ? prev : null,
+          hours,
+          hourlyState,
+          touchedBuckets,
+          source: fileSource,
+          projectState,
+          projectTouchedBuckets,
+          projectRef,
+          projectKey,
+        }),
+      rescan: (hours) =>
+        parseFile({ ...scratchState(), filePath, source: fileSource, seen: new Set(), hours }),
     });
 
     // Carry parser-owned cursor fields forward on resume so early returns (no new lines) keep them.
-    const { inode: _i, offset: _o, updatedAt: _u, ...prevExtra } = startOffset > 0 && prev ? prev : {};
+    const {
+      inode: _i,
+      offset: _o,
+      updatedAt: _u,
+      hours: _h,
+      ...prevExtra
+    } = startOffset > 0 && prev ? prev : {};
     cursors.files[key] = {
       inode,
       offset: result.endOffset,
       ...prevExtra,
       ...(result.cursorExtra || {}),
+      ...hoursField,
       updatedAt: new Date().toISOString(),
     };
 
@@ -855,6 +984,7 @@ async function parseRolloutFile({
   lastTotal,
   lastModel,
   lastCwd,
+  hours,
   hourlyState,
   touchedBuckets,
   source,
@@ -934,6 +1064,8 @@ async function parseRolloutFile({
 
     const tokenTimestamp = typeof token.timestamp === "string" ? token.timestamp : null;
     if (!tokenTimestamp) continue;
+    const bucketStart = toUtcHalfHourStart(tokenTimestamp);
+    if (bucketStart) hours.add(bucketStart);
 
     const lastUsage = info.last_token_usage;
     const totalUsage = info.total_token_usage;
@@ -945,7 +1077,6 @@ async function parseRolloutFile({
       totals = totalUsage;
     }
 
-    const bucketStart = toUtcHalfHourStart(tokenTimestamp);
     if (!bucketStart) continue;
 
     const bucket = getHourlyBucket(hourlyState, source, model, bucketStart);
@@ -991,6 +1122,7 @@ const CLAUDE_SEEN_IDS_LIMIT = 500;
 async function parseClaudeFile({
   filePath,
   startOffset,
+  hours,
   hourlyState,
   touchedBuckets,
   source,
@@ -1025,6 +1157,9 @@ async function parseClaudeFile({
     const usage = obj?.message?.usage || obj?.usage;
     if (!usage || typeof usage !== "object") continue;
 
+    const bucketStart = typeof obj.timestamp === "string" ? toUtcHalfHourStart(obj.timestamp) : null;
+    if (bucketStart) hours.add(bucketStart);
+
     // Claude Code writes the same assistant message multiple times in the session log
     // (same `message.id` / `requestId`, different outer `uuid`). Aggregate once per
     // upstream Anthropic response to avoid multi-counting token usage.
@@ -1035,8 +1170,7 @@ async function parseClaudeFile({
     }
 
     const model = normalizeModelInput(obj?.message?.model || obj?.model) || DEFAULT_MODEL;
-    const tokenTimestamp = typeof obj?.timestamp === "string" ? obj.timestamp : null;
-    if (!tokenTimestamp) continue;
+    if (!bucketStart) continue;
 
     // Top-level usage already sums the "message" iterations; "advisor_message"
     // iterations run on their own model and are not in it, so count them apart.
@@ -1047,9 +1181,6 @@ async function parseClaudeFile({
     }
     const counted = entries.filter(([, d]) => d && !isAllZeroUsage(d));
     if (counted.length === 0) continue;
-
-    const bucketStart = toUtcHalfHourStart(tokenTimestamp);
-    if (!bucketStart) continue;
 
     for (const [entryModel, delta] of counted) {
       const bucket = getHourlyBucket(hourlyState, source, entryModel, bucketStart);
@@ -1090,6 +1221,7 @@ async function parseKimiFile({
   filePath,
   startOffset,
   prevCursor,
+  hours,
   hourlyState,
   touchedBuckets,
   source,
@@ -1149,6 +1281,7 @@ async function parseKimiFile({
     const bucketStart = toUtcHalfHourStart(tsIso);
     if (!bucketStart) continue;
 
+    hours.add(bucketStart);
     pending.push({ delta, bucketStart, model: normalizeModelInput(rawModel) || DEFAULT_MODEL });
   }
 
@@ -1200,6 +1333,7 @@ async function parsePiFile({
   startOffset,
   prevCursor,
   seen,
+  hours,
   hourlyState,
   touchedBuckets,
   source,
@@ -1233,6 +1367,7 @@ async function parsePiFile({
     if (!delta || isAllZeroUsage(delta)) continue;
     const bucketStart = toUtcHalfHourStart(tsIso);
     if (!bucketStart) continue;
+    hours.add(bucketStart);
 
     const dedupeKey =
       typeof carrier.responseId === "string" && carrier.responseId
@@ -1312,6 +1447,7 @@ async function parseAntigravityFile({
   startOffset,
   prevCursor,
   seen,
+  hours,
   hourlyState,
   touchedBuckets,
   source,
@@ -1368,6 +1504,7 @@ async function parseAntigravityFile({
 
     const bucketStart = toUtcHalfHourStart(tsIso);
     if (!bucketStart) continue;
+    hours.add(bucketStart);
 
     const stepPart = Number.isInteger(obj.step_index)
       ? obj.step_index
@@ -3128,6 +3265,9 @@ async function walkOpencodeMessages(dir, out) {
 }
 
 module.exports = {
+  HALF_HOUR_MS,
+  LogHours,
+  hashLogTail,
   listRolloutFiles,
   listClaudeProjectFiles,
   listGeminiSessionFiles,

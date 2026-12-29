@@ -5,11 +5,12 @@ const cp = require("node:child_process");
 
 const { ensureDir, readJson, writeJson, openLock } = require("../lib/fs");
 const {
+  EVERYTHING_LOST,
   scrubSourceCursors,
   listSupportedSources,
   normalizeRebuildSourceId,
   snapshotProgress,
-  recordTruncatedLogs,
+  recordOverwrittenLogs,
   reconcileProgress,
   settleRebuild,
   usedHours,
@@ -344,7 +345,7 @@ async function cmdSync(argv) {
       source: "opencode",
     });
 
-    await recordTruncatedLogs({ before: progressBefore, cursors, trackerDir, home });
+    await recordOverwrittenLogs({ before: progressBefore, cursors, trackerDir, home });
 
     const rebuildReports = await finishRebuilds({
       rebuilds,
@@ -807,11 +808,11 @@ async function startRebuild({
   await ensureDir(scratchDir);
   const failed = isReadFailure((await reparse()).sqliteStatus);
   // After a failed read there is nothing to compare with yet.
-  const lostUntil =
+  const losses =
     failed && !allowDataLoss
-      ? Infinity
+      ? [EVERYTHING_LOST]
       : await reconcileProgress({ cursors, shadow, sourceId, trackerDir, home, env: process.env });
-  return { sourceId, allowDataLoss, shadow, reparse, failed, lostUntil };
+  return { sourceId, allowDataLoss, shadow, reparse, failed, losses };
 }
 
 const REBUILD_CATCH_UP_LIMIT = 20;
@@ -826,7 +827,7 @@ async function finishRebuilds({
   home,
 }) {
   const reports = [];
-  for (const { sourceId, allowDataLoss, shadow, reparse, failed, lostUntil } of rebuilds) {
+  for (const { sourceId, allowDataLoss, shadow, reparse, failed, losses } of rebuilds) {
     let readFailed = failed || (sourceId === "opencode" && isReadFailure(opencodeStatus));
     // Logs may have grown between the two parses. Both must have seen the same
     // data, or usage would be lost or counted twice where they are mixed.
@@ -856,7 +857,7 @@ async function finishRebuilds({
         cursors,
         shadow,
         sourceId,
-        lostUntil,
+        losses,
         allowDataLoss,
         home,
         env: process.env,
