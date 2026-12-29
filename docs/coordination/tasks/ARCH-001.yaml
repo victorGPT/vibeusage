@@ -8,13 +8,8 @@ touches:
   - package.json
   - docs/tdd/README.md
   - docs/repo-sitemap.md
-  - docs/architecture-canvas.md
-  - scripts/ops/architecture-canvas.cjs
-  - test/architecture-canvas.test.js
-  - architecture.canvas
   - docs/coordination/index.yaml
   - docs/coordination/tasks/ARCH-001.yaml
-  - openspec/changes/2026-03-28-replace-canvas-with-repo-sitemap/
 notes:
   - "DECISION: Replace the live architecture-canvas workflow with a plain Markdown repo sitemap as the only active navigation source of truth."
   - "DECISION: Update only live workflow references; leave historical plans, retrospectives, and archived changes untouched."

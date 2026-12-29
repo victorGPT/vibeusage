@@ -35,4 +35,4 @@ Use the repo sitemap to narrow the read scope before opening code.
 ## Regression Gate
 
 - Run a targeted regression test for the change.
-- Record the command and result in `docs/pr/`.
+- Record the command and result in the `Validation` section of the PR description.
