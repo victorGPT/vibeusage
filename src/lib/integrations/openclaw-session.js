@@ -58,8 +58,27 @@ module.exports = {
     if (result?.skippedReason === "openclaw-cli-missing") {
       return action(this, "skipped", false, "OpenClaw CLI not found");
     }
+    if (result?.skippedReason === "openclaw-confirmation-required") {
+      return action(
+        this,
+        "skipped",
+        false,
+        [
+          "OpenClaw needs your confirmation to load this local plugin",
+          "      1. Review it, then run (answer y if OpenClaw asks about capabilities):",
+          `         ${result.confirmCommand}`,
+          "      2. Run vibeusage init again to finish",
+        ].join("\n"),
+        { skippedReason: result.skippedReason },
+      );
+    }
     if (result?.skippedReason === "openclaw-plugins-install-failed") {
-      return action(this, "skipped", false, `Install failed: ${result.error || "unknown error"}`);
+      return action(
+        this,
+        "skipped",
+        false,
+        `Install failed: ${lastLine(result.error) || "unknown error"}`,
+      );
     }
     if (result?.skippedReason === "openclaw-config-unreadable") {
       return action(
@@ -112,6 +131,11 @@ module.exports = {
     return probe.status;
   },
 };
+
+// OpenClaw prints the reason last, after any warnings.
+function lastLine(text) {
+  return String(text || "").trim().split(/\r?\n/).pop().slice(0, 200);
+}
 
 function baseProbe(descriptor, values) {
   return {
