@@ -17,18 +17,12 @@ tasks:
       - src/lib/codex-config.js
       - src/lib/gemini-config.js
       - src/lib/opencode-config.js
-      - src/lib/openclaw-hook.js
       - src/lib/openclaw-session-plugin.js
-      - src/lib/runtime-auto-heal.js
-      - src/lib/activation-check.js
-      - src/commands/activate-if-needed.js
       - test/status.test.js
       - test/init-uninstall.test.js
       - test/init-dry-run.test.js
       - test/diagnostics.test.js
-      - test/openclaw-hook.test.js
       - test/openclaw-session-plugin.test.js
-      - test/cli-auto-heal.test.js
       - test/cli-hard-cut.test.js
       - docs/coordination/index.yaml
       - docs/coordination/tasks/CLI-001.yaml
@@ -73,7 +67,6 @@ tasks:
       - test/pricing-sync-auto-alias.test.js
       - test/insforge-esm-artifacts.test.js
       - test/usage-pagination-order.test.js
-      - openspec/changes/2026-03-28-refactor-pricing-sync-esm/tasks.md
     path: docs/coordination/tasks/PRICE-002.yaml
   - id: ARCH-001
     title: Replace architecture canvas workflow with repo sitemap
@@ -85,13 +78,8 @@ tasks:
       - package.json
       - docs/tdd/README.md
       - docs/repo-sitemap.md
-      - docs/architecture-canvas.md
-      - scripts/ops/architecture-canvas.cjs
-      - test/architecture-canvas.test.js
-      - architecture.canvas
       - docs/coordination/index.yaml
       - docs/coordination/tasks/ARCH-001.yaml
-      - openspec/changes/2026-03-28-replace-canvas-with-repo-sitemap/
     path: docs/coordination/tasks/ARCH-001.yaml
   - id: PRICE-003
     title: Introduce canonical model sync before pricing aliases
@@ -106,7 +94,6 @@ tasks:
       - scripts/ops/pricing-alias-diagnostics.sql
       - scripts/ops/pricing-sync-health.sql
       - docs/ops/pricing-sync-health.md
-      - openspec/changes/2026-03-28-refactor-model-identity-before-pricing/
       - docs/coordination/index.yaml
       - docs/coordination/tasks/PRICE-003.yaml
     path: docs/coordination/tasks/PRICE-003.yaml
@@ -116,7 +103,6 @@ tasks:
     owner: codex-main
     touches:
       - insforge-functions/vibeusage-pricing-sync.js
-      - openspec/changes/2026-03-28-refactor-model-identity-before-pricing/
       - docs/coordination/index.yaml
       - docs/coordination/tasks/PRICE-004.yaml
     path: docs/coordination/tasks/PRICE-004.yaml
@@ -141,7 +127,6 @@ tasks:
       - docs/repo-sitemap.md
       - test/edge-functions.test.js
       - test/model-breakdown.test.js
-      - openspec/changes/2026-03-28-add-display-model-to-usage-responses/
       - docs/coordination/index.yaml
       - docs/coordination/tasks/PRICE-005.yaml
     path: docs/coordination/tasks/PRICE-005.yaml
@@ -155,7 +140,6 @@ tasks:
       - scripts/acceptance/openrouter-pricing-sync.cjs
       - test/pricing-sync-auto-alias.test.js
       - docs/repo-sitemap.md
-      - openspec/changes/2026-03-28-refactor-model-identity-before-pricing/
       - docs/coordination/index.yaml
       - docs/coordination/tasks/PRICE-006.yaml
     path: docs/coordination/tasks/PRICE-006.yaml
