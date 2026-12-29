@@ -1,8 +1,8 @@
 const fs = require("node:fs/promises");
-const fssync = require("node:fs");
-const readline = require("node:readline");
 
 const { ensureDir, readJson, writeJson } = require("./fs");
+const { JsonlTail } = require("./jsonl");
+const { isUploadableHourStart, parseQueueLine, tokenFields } = require("./queue-rows");
 const { ingestHourly } = require("./vibeusage-api");
 
 const DEFAULT_SOURCE = "codex";
@@ -75,16 +75,20 @@ async function drainQueueToCloud({
       projectLimit > 0
         ? await readProjectBatch(projectQueuePath, projectOffset, projectLimit)
         : { buckets: [], nextOffset: projectOffset };
-    if (res.buckets.length === 0 && projectRes.buckets.length === 0) break;
+    const hasBuckets = res.buckets.length > 0 || projectRes.buckets.length > 0;
+    if (!hasBuckets && res.nextOffset === offset && projectRes.nextOffset === projectOffset) break;
 
     attempted += res.buckets.length + projectRes.buckets.length;
-    const ingest = await ingestHourly({
-      baseUrl,
-      deviceToken,
-      hourly: res.buckets,
-      project_hourly: projectRes.buckets,
-      device_subscriptions: batch === 0 ? normalizedSubscriptions : undefined,
-    });
+    // Nothing uploadable up to the new offset: just persist it.
+    const ingest = hasBuckets
+      ? await ingestHourly({
+          baseUrl,
+          deviceToken,
+          hourly: res.buckets,
+          project_hourly: projectRes.buckets,
+          device_subscriptions: batch === 0 ? normalizedSubscriptions : undefined,
+        })
+      : {};
     inserted += ingest.inserted || 0;
     skipped += ingest.skipped || 0;
 
@@ -115,81 +119,65 @@ async function drainQueueToCloud({
   return { inserted, skipped, attempted };
 }
 
-async function readBatch(queuePath, startOffset, maxBuckets) {
-  const st = await fs.stat(queuePath).catch(() => null);
-  if (!st || !st.isFile()) return { buckets: [], nextOffset: startOffset };
-  if (startOffset >= st.size) return { buckets: [], nextOffset: startOffset };
-
-  const stream = fssync.createReadStream(queuePath, { encoding: "utf8", start: startOffset });
-  const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
-
-  const bucketMap = new Map();
-  let offset = startOffset;
-  let linesRead = 0;
-  for await (const line of rl) {
-    const bytes = Buffer.byteLength(line, "utf8") + 1;
-    offset += bytes;
-    if (!line.trim()) continue;
-    let bucket;
-    try {
-      bucket = JSON.parse(line);
-    } catch (_e) {
-      continue;
-    }
-    const hourStart = typeof bucket?.hour_start === "string" ? bucket.hour_start : null;
-    if (!hourStart) continue;
-    const source = normalizeSource(bucket?.source) || DEFAULT_SOURCE;
-    const model = normalizeModel(bucket?.model) || DEFAULT_MODEL;
-    bucket.source = source;
-    bucket.model = model;
-    bucketMap.set(bucketKey(source, model, hourStart), bucket);
-    linesRead += 1;
-    if (linesRead >= maxBuckets) break;
-  }
-
-  rl.close();
-  stream.close?.();
-  return { buckets: Array.from(bucketMap.values()), nextOffset: offset };
+function readBatch(queuePath, startOffset, maxBuckets) {
+  return readRows(queuePath, startOffset, maxBuckets, (row) => {
+    if (!isUploadableHourStart(row.hour_start)) return null;
+    const source = normalizeText(row.source)?.toLowerCase() || DEFAULT_SOURCE;
+    const model = normalizeText(row.model) || DEFAULT_MODEL;
+    return {
+      key: bucketKey(source, model, row.hour_start),
+      bucket: { ...row, source, model, ...tokenFields(row) },
+    };
+  });
 }
 
-async function readProjectBatch(queuePath, startOffset, maxBuckets) {
-  if (!queuePath) return { buckets: [], nextOffset: startOffset };
-  const st = await fs.stat(queuePath).catch(() => null);
-  if (!st || !st.isFile()) return { buckets: [], nextOffset: startOffset };
-  if (startOffset >= st.size) return { buckets: [], nextOffset: startOffset };
+function readProjectBatch(queuePath, startOffset, maxBuckets) {
+  return readRows(queuePath, startOffset, maxBuckets, (row) => {
+    const projectKey = normalizeText(row.project_key);
+    const projectRef = normalizeText(row.project_ref);
+    if (!isUploadableHourStart(row.hour_start) || !projectKey || !projectRef) return null;
+    const source = normalizeText(row.source)?.toLowerCase() || DEFAULT_SOURCE;
+    return {
+      key: projectBucketKey(projectKey, source, row.hour_start),
+      bucket: {
+        ...row,
+        source,
+        project_key: projectKey,
+        project_ref: projectRef,
+        ...tokenFields(row),
+      },
+    };
+  });
+}
 
-  const stream = fssync.createReadStream(queuePath, { encoding: "utf8", start: startOffset });
-  const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
-
-  const bucketMap = new Map();
-  let offset = startOffset;
-  let linesRead = 0;
-  for await (const line of rl) {
-    const bytes = Buffer.byteLength(line, "utf8") + 1;
-    offset += bytes;
-    if (!line.trim()) continue;
-    let bucket;
-    try {
-      bucket = JSON.parse(line);
-    } catch (_e) {
-      continue;
+// Rows carry absolute bucket totals and the server upserts them, so sending a
+// row twice is harmless while skipping one is not. Hence `wasSkipped`: whenever
+// the offset points into a line, that line is read again from its start.
+async function readRows(queuePath, startOffset, maxBuckets, toBucket) {
+  const tail = new JsonlTail(queuePath, startOffset, { wasSkipped: () => true });
+  const buckets = new Map();
+  let nextOffset = startOffset;
+  let rowsRead = 0;
+  let full = false;
+  for await (const line of tail.lines()) {
+    const rows = parseQueueLine(line).map(toBucket).filter(Boolean);
+    if (rowsRead > 0 && rowsRead + rows.length > maxBuckets) {
+      full = true;
+      break;
     }
-    const hourStart = typeof bucket?.hour_start === "string" ? bucket.hour_start : null;
-    const projectKey = typeof bucket?.project_key === "string" ? bucket.project_key : null;
-    const projectRef = typeof bucket?.project_ref === "string" ? bucket.project_ref : null;
-    if (!hourStart || !projectKey || !projectRef) continue;
-    const source = normalizeSource(bucket?.source) || DEFAULT_SOURCE;
-    bucket.source = source;
-    bucket.project_key = projectKey;
-    bucket.project_ref = projectRef;
-    bucketMap.set(projectBucketKey(projectKey, source, hourStart), bucket);
-    linesRead += 1;
-    if (linesRead >= maxBuckets) break;
+    for (const { key, bucket } of rows) buckets.set(key, bucket);
+    rowsRead += rows.length;
+    nextOffset = tail.endOffset;
+    if (rowsRead >= maxBuckets) {
+      full = true;
+      break;
+    }
   }
-
-  rl.close();
-  stream.close?.();
-  return { buckets: Array.from(bucketMap.values()), nextOffset: offset };
+  // Only a crash leaves an unfinished last line (writer and uploader share the
+  // sync lock). Step over it so it does not count as pending forever; if rows
+  // get glued to it later, the offset points into that line and it is re-read.
+  if (!full) nextOffset = Math.max(nextOffset, tail.size);
+  return { buckets: Array.from(buckets.values()), nextOffset };
 }
 
 async function safeFileSize(p) {
@@ -209,16 +197,10 @@ function projectBucketKey(projectKey, source, hourStart) {
   return `${projectKey}${BUCKET_SEPARATOR}${source}${BUCKET_SEPARATOR}${hourStart}`;
 }
 
-function normalizeSource(value) {
+// NUL and lone surrogates cannot be stored by the database and would fail the batch.
+function normalizeText(value) {
   if (typeof value !== "string") return null;
-  const trimmed = value.trim().toLowerCase();
-  return trimmed.length > 0 ? trimmed : null;
-}
-
-function normalizeModel(value) {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
+  return value.replace(/[\u0000\p{Surrogate}]/gu, "").trim() || null;
 }
 
 module.exports = { drainQueueToCloud };

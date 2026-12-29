@@ -3,6 +3,8 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const readline = require("node:readline");
 
+const { parseQueueLine } = require("./queue-rows");
+
 async function purgeProjectUsage({
   projectKey,
   projectQueuePath,
@@ -55,30 +57,17 @@ async function purgeProjectUsage({
       const inputBytes = Buffer.byteLength(line, "utf8") + 1;
       inputOffset += inputBytes;
       if (!trimmed) continue;
-      let parsed = null;
-      try {
-        parsed = JSON.parse(trimmed);
-      } catch (_err) {
-        const entry = trimmed + "\n";
+      // The uploader recovers rows glued to a truncated stub, so the purge must see them too.
+      const rows = parseQueueLine(trimmed);
+      const keptRows = rows.filter((row) => row.project_key !== projectKey);
+      removed += rows.length - keptRows.length;
+      const entries = rows.length > 0 ? keptRows.map((row) => JSON.stringify(row)) : [trimmed];
+      for (const text of entries) {
+        const entry = text + "\n";
         output.write(entry);
         outputOffset += Buffer.byteLength(entry, "utf8");
         kept += 1;
-        if (inputOffset <= previousOffset) {
-          nextOffset = outputOffset;
-        }
-        continue;
       }
-      if (parsed && parsed.project_key === projectKey) {
-        removed += 1;
-        if (inputOffset <= previousOffset) {
-          nextOffset = outputOffset;
-        }
-        continue;
-      }
-      const entry = JSON.stringify(parsed) + "\n";
-      output.write(entry);
-      outputOffset += Buffer.byteLength(entry, "utf8");
-      kept += 1;
       if (inputOffset <= previousOffset) {
         nextOffset = outputOffset;
       }
