@@ -220,6 +220,7 @@ vu1.period.label,vu1,DashboardPage,Segment,label,"Period",,active
 vu1.period.day,vu1,*,Segment,day,"Day",,active
 vu1.period.week,vu1,*,Segment,week,"Week",,active
 vu1.period.month,vu1,*,Segment,month,"Month",,active
+vu1.period.year,vu1,*,Segment,year,"Year",,active
 vu1.period.total,vu1,*,Segment,total,"Total",,active
 vu1.source.label,vu1,DashboardPage,SourceSegment,label,"Source",,active
 vu1.source.all,vu1,*,SourceSegment,all,"All",,active

@@ -347,6 +347,34 @@ describe("panel requests", () => {
     expect(backend.requests.map((request) => request.slug)).toEqual(["hourly", "daily", "monthly"]);
   });
 
+  it("asks for the twelve months of the year and marks the ones still to come", async () => {
+    const year = { ...propsFor("A", 0), period: "year", from: "2026-01-01", to: "2026-12-31" };
+    const { result } = open("trend", year);
+    await settle();
+    expect(backend.requests).toHaveLength(1);
+    expect(backend.requests[0]).toMatchObject({ slug: "monthly", args: { months: 12, to: "2026-12-31" } });
+    const data = Array.from({ length: 12 }, (_, i) => ({ month: `2026-${String(i + 1).padStart(2, "0")}`, total_tokens: i < 3 ? "5" : "0" }));
+    await settle(() => backend.requests[0].resolve({ from: "2026-01-01", to: "2026-12-31", data }));
+    expect(result.current.rows.map((row) => row.future)).toEqual(data.map((_, i) => i > 2));
+  });
+
+  it("never shows Total's saved figures as the year's, even on December 31", async () => {
+    const december = { ...propsFor("A", 0), now: new Date("2026-12-31T12:00:00Z") };
+    const total = { ...december, period: "total", from: "2025-01-01", to: "2026-12-31" };
+    const year = { ...december, period: "year", from: "2026-01-01", to: "2026-12-31" };
+    for (const name of ["usage", "modelBreakdown", "trend"] as const) {
+      const answer = name === "trend" ? { data: [{ month: "2026-12", total_tokens: "total" }] } : PANELS[name].answer("total", total);
+      const first = open(name, total);
+      await settle();
+      await settle(() => backend.requests.at(-1).resolve(answer));
+      expect(PANELS[name].read(first.result.current)).toBe("total");
+      first.unmount();
+      const reopened = open(name, year);
+      expect(PANELS[name].read(reopened.result.current)).toBeNull();
+      reopened.unmount();
+    }
+  });
+
   it("marks which saved days are still to come by today's clock", async () => {
     const wednesday = { ...propsFor("A", 0), now: new Date("2026-03-04T12:00:00Z") };
     const first = open("trend", wednesday);

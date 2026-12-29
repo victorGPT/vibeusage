@@ -3,7 +3,7 @@
 
 type TokenCount = number | string;
 
-export type UsagePeriod = "day" | "week" | "month" | "total";
+export type UsagePeriod = "day" | "week" | "month" | "year" | "total";
 export type LeaderboardPeriod = "week" | "month" | "total";
 export type LeaderboardMetric = "all" | "gpt" | "claude";
 

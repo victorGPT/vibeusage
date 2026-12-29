@@ -7,7 +7,7 @@ import { isMockEnabled } from "../lib/mock-data";
 import { isScreenshotModeEnabled } from "../lib/screenshot-mode";
 import { getLeaderboard } from "../lib/vibeusage-api";
 import { Device, DevicePlate } from "../ui/hardware/device.tsx";
-import { periodOptions } from "../ui/vu1/labels.ts";
+import { leaderboardPeriodOptions } from "../ui/vu1/labels.ts";
 import { MyRankLcd } from "../ui/vu1/MyRankLcd.tsx";
 import { Pager } from "../ui/vu1/Pager.tsx";
 import { RankScreen } from "../ui/vu1/RankScreen.tsx";
@@ -21,7 +21,7 @@ const METRIC = "all";
 const REPO = "victorGPT/vibeusage";
 export const GITHUB_URL = `https://github.com/${REPO}`;
 const HREFS = { home: "/", dashboard: "/", leaderboard: "/leaderboard" };
-const BOARDS = periodOptions().filter((option) => option.value !== "day");
+const BOARDS = leaderboardPeriodOptions();
 
 function normalizePeriod(value) {
   const v = typeof value === "string" ? value.trim().toLowerCase() : "";

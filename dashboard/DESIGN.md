@@ -104,7 +104,7 @@ Pick a component by what the content means, not by how it looks, and give one me
 ### Segmented
 
 - **Purpose.** Choose one of a few options that exclude each other; the choice applies at once.
-- **When.** 2 to 5 short options, such as the period (Day, Week, Month, Total) or the source (All, Claude, Codex).
+- **When.** 2 to 5 short options, such as the period (Day, Week, Month, Year, Total) or the source (All, Claude, Codex).
 - **Do.** Print each option's name on its slot, at `--font-size-label` or larger, and size the control to its options, never past its column span; on a phone it fills its row with equal keys.
 - **Don't.** Leave the slots blank with the names printed under them; it reads as a lever and people do not see where to press.
 
@@ -112,7 +112,7 @@ Pick a component by what the content means, not by how it looks, and give one me
 
 - **Purpose.** Set one of many ordered steps by moving a lever.
 - **When.** More than 5 steps. A continuous value has no component yet; add one when a page needs it.
-- **Do.** Use a Segmented for 4 periods, the same one on every page that chooses a period.
+- **Do.** Use a Segmented for the periods, the same one on every page that chooses a period.
 - **Don't.** Use a SlideSwitch for 4 named options on one page and a Segmented for the same choice on another.
 
 ### Keys
@@ -133,7 +133,7 @@ Pick a component by what the content means, not by how it looks, and give one me
 
 - **Purpose.** The dark screen: the period's headline readings and its chart.
 - **When.** Once per Dashboard. One or two readings in a row, such as the reader's rank, go on `MyRankLcd`.
-- **Do.** Give the bar chart one slot per unit of the period (7 for a week, the days of the month, the months of the total) and draw a dark slot for a unit with no usage. While any figure on the page is a saved one, say in the screen's head when it was saved and whether newer ones are coming.
+- **Do.** Give the bar chart one slot per unit of the period (7 for a week, the days of the month, the months of the year or the total) and draw a dark slot for a unit with no usage. While any figure on the page is a saved one, say in the screen's head when it was saved and whether newer ones are coming.
 - **Don't.** Give the chart one slot per row of data: a week with two active days turns into two wide slabs.
 
 ### Mini
@@ -216,4 +216,4 @@ Add a spacing token to `src/styles/vu1.css`, a color, radius or font size to `sr
 
 ## 10. Keyboard
 
-`src/hooks/use-global-keybinds.ts` binds single keys on the Dashboard: `d`, `w`, `m` and `t` switch the period, `r` refreshes and `s` shares. Bindings use no modifier keys and are off while a text field has focus or in screenshot mode.
+`src/hooks/use-global-keybinds.ts` binds single keys on the Dashboard: `d`, `w`, `m`, `y` and `t` switch the period, `r` refreshes and `s` shares. Bindings use no modifier keys and are off while a text field has focus or in screenshot mode.

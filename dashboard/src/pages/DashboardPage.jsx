@@ -436,7 +436,7 @@ export function DashboardPage({
   const to = range.to;
   const rankPeriod = LEADERBOARD_PERIODS.has(period) ? period : "week";
 
-  // Only my row is read, for the Rank readout; the leaderboard has no Day board, so Day reads the week.
+  // Only my row is read, for the Rank readout; the leaderboard has no Day or Year board, so those read the week.
   useEffect(() => {
     if (publicMode || (!authTokenReady && !mockEnabled)) {
       setRankBoard(null);
@@ -538,7 +538,6 @@ export function DashboardPage({
     period,
     from,
     to,
-    months: 24,
     cacheKey,
     timeZone,
     tzOffsetMinutes,
@@ -579,13 +578,13 @@ export function DashboardPage({
 
   const detailsDateKey = useMemo(() => {
     if (period === "day") return "hour";
-    if (period === "total") return "month";
+    if (period === "year" || period === "total") return "month";
     return "day";
   }, [period]);
   const barRows = useMemo(() => {
     const rows = Array.isArray(trendRows) ? trendRows : [];
     if (period === "day") return rows.filter((row) => row?.hour);
-    if (period === "total") return rows.filter((row) => row?.month);
+    if (period === "year" || period === "total") return rows.filter((row) => row?.month);
     return rows;
   }, [period, trendRows]);
 
