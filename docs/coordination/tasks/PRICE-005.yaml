@@ -3,9 +3,7 @@ title: Add display_model to usage responses
 status: done
 owner: codex-main
 touches:
-  - insforge-src/shared/usage-metrics-core.js
   - insforge-src/shared/usage-metrics-core.mjs
-  - insforge-src/shared/usage-pricing-core.js
   - insforge-src/shared/usage-pricing-core.mjs
   - insforge-functions/vibeusage-usage-summary.js
   - insforge-functions/vibeusage-usage-model-breakdown.js
