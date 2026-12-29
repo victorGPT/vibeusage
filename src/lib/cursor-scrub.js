@@ -4,7 +4,10 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 
 const {
+  HALF_HOUR_MS,
+  LogHours,
   addTotals,
+  hashLogTail,
   normalizeHourlyState,
   normalizeProjectState,
   parseBucketKey,
@@ -235,40 +238,85 @@ function createFileOwnerLookup({ home, env }) {
 //
 // Totals may only shrink when the logs behind them are proven to be all there.
 // The proof is the progress recorded by earlier syncs: every file read before
-// must still be readable to at least the same length, and every message id
-// counted before must turn up again. Where that fails, the hours the missing
+// must still be readable to at least the same length and hold the same bytes
+// there, and every message id counted before must turn up again. Where that fails, the hours the missing
 // data can have contributed to keep their previous totals unless the re-parse
 // yields at least as much (then it is the same usage, possibly under another
 // model name). An hour is taken whole from one side, never summed from both.
 //
-// `cursors.historyLost[source]` remembers a loss whose evidence a sync has
-// overwritten (a file that got shorter): an ISO time, or "unknown".
+// A loss is the range of half hours [first, last] a missing log can have
+// contributed to, counted since 1970. Every log read by offset keeps that range
+// in its cursor (see LogHours). Where it is unknown, for example because the log
+// was gone before a release that records it could read it, `first` is null and
+// `last` comes from the last sync that saw the log, or is null as well.
+//
+// `cursors.historyLost[source]` lists the losses whose evidence a sync has
+// overwritten (a file that got shorter or was replaced).
 
 // Usage in a lost log cannot be newer than the last sync that read it; the
 // margin absorbs clock adjustments.
 const LOSS_MARGIN_MS = 24 * 60 * 60 * 1000;
+const EVERYTHING_LOST = [null, null];
 
-function lossTime(value) {
-  const ms = Date.parse(value || "");
-  return Number.isFinite(ms) ? ms : Infinity;
+function lossUntil(time) {
+  const ms = Date.parse(time || "");
+  if (!Number.isFinite(ms)) return EVERYTHING_LOST;
+  return [null, Math.floor((ms + LOSS_MARGIN_MS) / HALF_HOUR_MS)];
 }
 
-function recordHistoryLoss(cursors, sourceId, ms) {
-  const known = cursors.historyLost?.[sourceId];
-  const until = known ? Math.max(lossTime(known), ms) : ms;
+// What is lost with everything read up to this cursor; [] if that had no usage.
+function lossesOf(cursor) {
+  const span = LogHours.read(cursor);
+  if (!span) return [lossUntil(cursor?.updatedAt)];
+  return span.isEmpty ? [] : [[span.first, span.last]];
+}
+
+// Joins ranges that overlap or touch, so that the stored list stays short.
+function mergeLosses(losses) {
+  const start = ([first]) => (first === null ? -Infinity : first);
+  const end = ([, last]) => (last === null ? Infinity : last);
+  const merged = [];
+  for (const loss of [...losses].sort((a, b) => (start(a) === start(b) ? 0 : start(a) - start(b)))) {
+    const previous = merged[merged.length - 1];
+    if (!previous || start(loss) > end(previous) + 1) merged.push([...loss]);
+    else if (end(loss) > end(previous)) previous[1] = loss[1];
+  }
+  return merged;
+}
+
+function mayInclude([first, last], hourStart) {
+  const index = Math.floor(Date.parse(hourStart) / HALF_HOUR_MS);
+  if (first !== null) return !(index < first || index > last);
+  // An hour in the future says the clock was off, so time proves nothing.
+  return !(last !== null && index > last && index * HALF_HOUR_MS <= Date.now());
+}
+
+function recordedLosses(cursors, sourceId) {
+  const recorded = cursors.historyLost?.[sourceId];
+  if (!recorded) return [];
+  // Unreleased builds stored a time or "unknown".
+  return Array.isArray(recorded) ? recorded : [lossUntil(recorded)];
+}
+
+function recordHistoryLoss(cursors, sourceId, losses) {
+  if (losses.length === 0) return;
   cursors.historyLost = {
     ...cursors.historyLost,
-    [sourceId]: Number.isFinite(until) ? new Date(until).toISOString() : "unknown",
+    [sourceId]: mergeLosses([...recordedLosses(cursors, sourceId), ...losses]),
   };
 }
 
-// Offsets may legitimately move back to the start of an unfinished line, so
-// only a file shorter than what was read from it counts as truncated.
-async function isTruncated(filePath, before, after) {
+// Whether the bytes read up to a cursor are still in the file: "yes", "no",
+// "shorter" (no, and fewer bytes than that are left) or "unknown". An inode that
+// is still the same vouches for a cursor that has no hash.
+async function stillHolds(filePath, before, inode) {
   const offset = Number(before?.offset || 0);
-  if (Number(after?.offset || 0) >= offset) return false;
+  if (offset === 0) return "yes";
   const st = await fs.stat(filePath).catch(() => null);
-  return !st || st.size < offset;
+  if (!st || st.size < offset) return "shorter";
+  const known = LogHours.read(before);
+  if (known) return (await hashLogTail(filePath, offset)) === known.tailHash ? "yes" : "no";
+  return before.inode === inode ? "yes" : "unknown";
 }
 
 // The parsers replace cursor entries instead of mutating them, so a shallow
@@ -277,20 +325,22 @@ function snapshotProgress(cursors) {
   return { ...cursors, files: { ...cursors.files } };
 }
 
-// Called after every sync: a truncated log is re-read from the start and its
-// cursor overwritten, which would make the source look complete again.
-async function recordTruncatedLogs({ before, cursors, trackerDir, home, env = process.env }) {
+// Called after every sync: the cursor of a truncated or replaced log has been
+// overwritten, which would make the source look complete again.
+async function recordOverwrittenLogs({ before, cursors, trackerDir, home, env = process.env }) {
   const ownersOf = createFileOwnerLookup({ home, env });
   for (const [key, prev] of Object.entries(before.files)) {
     const next = cursors.files?.[key];
-    if (!next || !(await isTruncated(key, prev, next))) continue;
-    for (const id of ownersOf(key, prev)) recordHistoryLoss(cursors, id, lossTime(prev.updatedAt));
+    if (!next || (next.inode === prev?.inode && next.offset === prev?.offset)) continue;
+    if ((await stillHolds(key, prev, next.inode)) === "yes") continue;
+    for (const id of ownersOf(key, prev)) recordHistoryLoss(cursors, id, lossesOf(prev));
   }
   for (const [id, { ledger }] of Object.entries(SOURCES)) {
     if (!ledger) continue;
     const prev = before[ledger.cursorKey];
-    if (await isTruncated(path.join(trackerDir, ledger.fileName), prev, cursors[ledger.cursorKey])) {
-      recordHistoryLoss(cursors, id, lossTime(prev.updatedAt));
+    if (cursors[ledger.cursorKey]?.offset === prev?.offset) continue;
+    if ((await stillHolds(path.join(trackerDir, ledger.fileName), prev)) !== "yes") {
+      recordHistoryLoss(cursors, id, lossesOf(prev));
     }
   }
 }
@@ -315,13 +365,13 @@ function countedMessageIds(cursors, sourceId) {
 
 // Compares the progress of earlier syncs with a full re-parse (`shadow`), and
 // moves `cursors` onto the files as they are now, so that the regular parse
-// that follows adds only what is new. Returns the time (ms) up to which logs
-// may be missing, -Infinity when they are complete.
+// that follows adds only what is new. Returns the losses found, [] when the logs
+// are complete.
 async function reconcileProgress({ cursors, shadow, sourceId, trackerDir, home, env = process.env }) {
   const { ledger, extraCursorKeys = [] } = SOURCES[sourceId];
   const ownersOf = createFileOwnerLookup({ home, env });
   if (!cursors.files || typeof cursors.files !== "object") cursors.files = {};
-  let lostUntil = -Infinity;
+  const losses = [];
   let tracked = false;
 
   for (const [key, prev] of Object.entries(cursors.files)) {
@@ -330,21 +380,25 @@ async function reconcileProgress({ cursors, shadow, sourceId, trackerDir, home, 
     if (prev.messageKey) continue; // covered by countedMessageIds
     const next = shadow.files?.[key];
     if (!next) {
-      lostUntil = Math.max(lostUntil, lossTime(prev.updatedAt));
-    } else if (await isTruncated(key, prev, next)) {
-      recordHistoryLoss(cursors, sourceId, lossTime(prev.updatedAt));
+      losses.push(...lossesOf(prev));
+      continue;
+    }
+    const held = await stillHolds(key, prev, next.inode);
+    if (held !== "yes") recordHistoryLoss(cursors, sourceId, lossesOf(prev));
+    if (held === "shorter") {
       cursors.files[key] = next;
-    } else if (prev.offset > 0 && prev.inode !== next.inode) {
+    } else if (held !== "no" && prev.offset > 0 && prev.inode !== next.inode) {
       cursors.files[key] = { ...prev, inode: next.inode };
     }
+    // "no": other content under the same path is read like any other new log.
   }
 
   if (ledger && Number(cursors[ledger.cursorKey]?.offset || 0) > 0) {
     tracked = true;
     const prev = cursors[ledger.cursorKey];
     const next = shadow[ledger.cursorKey];
-    if (await isTruncated(path.join(trackerDir, ledger.fileName), prev, next)) {
-      recordHistoryLoss(cursors, sourceId, lossTime(prev.updatedAt));
+    if ((await stillHolds(path.join(trackerDir, ledger.fileName), prev)) !== "yes") {
+      recordHistoryLoss(cursors, sourceId, lossesOf(prev));
       cursors[ledger.cursorKey] = next;
     }
   }
@@ -352,13 +406,13 @@ async function reconcileProgress({ cursors, shadow, sourceId, trackerDir, home, 
   const found = countedMessageIds(shadow, sourceId);
   for (const [id, updatedAt] of countedMessageIds(cursors, sourceId)) {
     tracked = true;
-    if (!found.has(id)) lostUntil = Math.max(lostUntil, lossTime(updatedAt));
+    if (!found.has(id)) losses.push(lossUntil(updatedAt));
   }
 
   if (!tracked && usedHours(cursors, sourceId).length > 0) {
     // Totals without any record of what they were read from: nothing can be
     // proven, and reading the logs on top would count them twice.
-    recordHistoryLoss(cursors, sourceId, Infinity);
+    recordHistoryLoss(cursors, sourceId, [EVERYTHING_LOST]);
     for (const [key, entry] of Object.entries(shadow.files || {})) {
       if (ownersOf(key, entry).includes(sourceId)) cursors.files[key] = entry;
     }
@@ -367,8 +421,7 @@ async function reconcileProgress({ cursors, shadow, sourceId, trackerDir, home, 
     }
   }
 
-  const known = cursors.historyLost?.[sourceId];
-  return known ? Math.max(lostUntil, lossTime(known)) : lostUntil;
+  return mergeLosses([...recordedLosses(cursors, sourceId), ...losses]);
 }
 
 function isUsed(totals) {
@@ -423,7 +476,7 @@ function settleRebuild({
   cursors,
   shadow,
   sourceId,
-  lostUntil,
+  losses,
   allowDataLoss,
   home,
   env = process.env,
@@ -431,13 +484,7 @@ function settleRebuild({
   const hourly = normalizeHourlyState(cursors.hourly);
   const project = normalizeProjectState(cursors.projectHourly);
   const nextProject = normalizeProjectState(shadow.projectHourly);
-  const now = Date.now();
-  const mayBeLost = (hour) => {
-    if (allowDataLoss || lostUntil === -Infinity) return false;
-    const ms = Date.parse(hour);
-    // An hour in the future says the clock was off, so time proves nothing.
-    return !(ms > lostUntil + LOSS_MARGIN_MS && ms <= now);
-  };
+  const mayBeLost = (hour) => !allowDataLoss && losses.some((loss) => mayInclude(loss, hour));
   const earlier = cursors.pendingRequeue?.[sourceId];
   const retract = new Set(earlier?.hourly);
   const retractProjects = new Map((earlier?.projects || []).map((r) => [JSON.stringify(r), r]));
@@ -522,7 +569,7 @@ function settleRebuild({
 
   cursors.hourly = hourly;
   cursors.projectHourly = project;
-  if (allowDataLoss || lostUntil === -Infinity || keptHours + keptProjectHours === 0) {
+  if (allowDataLoss || losses.length === 0 || keptHours + keptProjectHours === 0) {
     // Every total now comes from the logs at hand: their progress is the new
     // baseline and earlier losses no longer matter.
     scrubProgress({ cursors, sourceId, home, env });
@@ -543,11 +590,12 @@ function settleRebuild({
 }
 
 module.exports = {
+  EVERYTHING_LOST,
   scrubSourceCursors,
   listSupportedSources,
   normalizeRebuildSourceId,
   snapshotProgress,
-  recordTruncatedLogs,
+  recordOverwrittenLogs,
   reconcileProgress,
   settleRebuild,
   usedHours,

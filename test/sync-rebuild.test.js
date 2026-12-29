@@ -257,6 +257,8 @@ test("只有旧日志缺失时，之后的小时仍能纠正多算", () =>
     box.write(box.claudeFile("new"), claudeLine("b", 20, recent));
     await box.sync();
     const cursors = box.read(box.cursorsPath);
+    // 0.8.2 的游标没有小时范围，只能按最后一次读到它的时间判断。
+    delete cursors.files[box.claudeFile("old")].hours;
     cursors.files[box.claudeFile("old")].updatedAt = "2026-01-06T00:00:00.000Z";
     cursors.hourly.buckets[`claude|claude-x|${recent}`].totals.total_tokens += 100;
     box.write(box.cursorsPath, cursors);
@@ -264,6 +266,130 @@ test("只有旧日志缺失时，之后的小时仍能纠正多算", () =>
     await box.sync(["--rebuild", "claude"]);
     assert.equal(box.hours()[`claude|${recent}`][4], 20);
     assert.equal(box.hours()[`claude|${HOURS[0]}`][4], 10);
+  }));
+
+// 以下用例里 HOURS[0]、HOURS[2] 同在一天：保护范围只看日志自己的小时，没有余量。
+const SOURCES = {
+  codex: {
+    file: (box, name) => box.codexFile(name),
+    lines: (box, events) =>
+      events
+        .map(({ at, n }) => ({
+          type: "event_msg",
+          timestamp: at,
+          payload: {
+            type: "token_count",
+            info: { last_token_usage: { input_tokens: n, output_tokens: 0, total_tokens: n } },
+          },
+        }))
+        .map((line) => `${JSON.stringify(line)}\n`)
+        .join(""),
+  },
+  claude: {
+    file: (box, name) => box.claudeFile(name),
+    lines: (_box, events) => events.map(({ id, at, n }) => claudeLine(id, n, at)).join(""),
+  },
+};
+
+// 模拟旧版本的多算：本地每个桶翻倍。
+function doubleTotals(box) {
+  const cursors = box.read(box.cursorsPath);
+  for (const { totals } of Object.values(cursors.hourly.buckets)) {
+    for (const field of Object.keys(totals)) totals[field] *= 2;
+  }
+  box.write(box.cursorsPath, cursors);
+}
+
+// 0.8.2 的游标：没有 hours 字段。
+function stripHours(box) {
+  const cursors = box.read(box.cursorsPath);
+  for (const entry of Object.values(cursors.files)) delete entry.hours;
+  box.write(box.cursorsPath, cursors);
+}
+
+function totalByHour(box, source) {
+  return Object.fromEntries(
+    Object.entries(box.hours()).map(([key, totals]) => [key.replace(`${source}|`, ""), totals[4]]),
+  );
+}
+
+for (const [source, { file, lines }] of Object.entries(SOURCES)) {
+  const rebuild = ["--rebuild", source];
+
+  test(`${source}：从 0.8.2 升级并同步过一次，删掉旧日志只保护它自己的小时`, () =>
+    withSandbox(async (box) => {
+      box.write(file(box, "gone"), lines(box, [{ id: "a", at: HOURS[0], n: 5 }]));
+      box.write(file(box, "kept"), lines(box, [{ id: "b", at: HOURS[2], n: 100 }]));
+      await box.sync();
+      stripHours(box);
+      await box.sync();
+      doubleTotals(box);
+      fs.rmSync(file(box, "gone"));
+      for (let i = 0; i < 2; i++) {
+        assert.match(await box.sync(rebuild), /usage of 1 hour buckets/);
+        assert.deepEqual(totalByHour(box, source), { [HOURS[0]]: 10, [HOURS[2]]: 100 });
+      }
+    }));
+
+  test(`${source}：由 0.8.2 游标直接 rebuild，已缺失的日志无从判断，全部保留`, () =>
+    withSandbox(async (box) => {
+      box.write(file(box, "gone"), lines(box, [{ id: "a", at: HOURS[0], n: 5 }]));
+      box.write(file(box, "kept"), lines(box, [{ id: "b", at: HOURS[2], n: 100 }]));
+      await box.sync();
+      stripHours(box);
+      doubleTotals(box);
+      fs.rmSync(file(box, "gone"));
+      await box.sync(rebuild);
+      assert.deepEqual(totalByHour(box, source), { [HOURS[0]]: 10, [HOURS[2]]: 200 });
+    }));
+
+  test(`${source}：同一路径换成不更短的另一份日志，旧用量保留`, () =>
+    withSandbox(async (box) => {
+      box.write(file(box, "a"), lines(box, [{ id: "a", at: HOURS[0], n: 50 }]));
+      await box.sync();
+      fs.rmSync(file(box, "a"));
+      // 占住刚释放的 inode。
+      box.write(path.join(box.home, "filler"), "x");
+      const next = [1, 2, 3].map((n) => ({ id: `b${n}`, at: HOURS[2], n }));
+      box.write(file(box, "a"), lines(box, next));
+      await box.sync();
+      await box.sync(rebuild);
+      assert.deepEqual(totalByHour(box, source), { [HOURS[0]]: 50, [HOURS[2]]: 6 });
+    }));
+
+  test(`${source}：日志原样复制后 inode 变了，造成的多算能纠正`, () =>
+    withSandbox(async (box) => {
+      box.write(file(box, "a"), lines(box, [{ id: "a", at: HOURS[0], n: 50 }]));
+      await box.sync();
+      fs.copyFileSync(file(box, "a"), path.join(box.home, "copy"));
+      fs.renameSync(path.join(box.home, "copy"), file(box, "a"));
+      await box.sync();
+      await box.sync(rebuild);
+      assert.deepEqual(totalByHour(box, source), { [HOURS[0]]: 50 });
+    }));
+}
+
+test("Kimi：降级期间 0.8.2 读到的新小时，升级后不会漏掉", () =>
+  withSandbox(async (box) => {
+    const wire = path.join(box.home, ".kimi", "sessions", "w", "s", "wire.jsonl");
+    const line = (at, n) =>
+      `${JSON.stringify({
+        timestamp: Date.parse(at) / 1000,
+        message: { type: "StatusUpdate", payload: { token_usage: { input_other: n, output: 0 } } },
+      })}\n`;
+    box.write(wire, line(HOURS[0], 5));
+    await box.sync();
+    const stale = box.read(box.cursorsPath).files[wire].hours;
+    fs.appendFileSync(wire, line(HOURS[2], 7));
+    await box.sync();
+    // 0.8.2 前移 offset，但把不认识的 hours 原样带上。
+    const cursors = box.read(box.cursorsPath);
+    cursors.files[wire].hours = stale;
+    box.write(box.cursorsPath, cursors);
+    await box.sync();
+    fs.rmSync(wire);
+    await box.sync(["--rebuild", "kimi"]);
+    assert.deepEqual(totalByHour(box, "kimi"), { [HOURS[0]]: 5, [HOURS[2]]: 7 });
   }));
 
 test("日志齐全但仓库已删：项目用量保留", () =>
@@ -527,6 +653,93 @@ test("性质：rebuild 不丢、不重复、可重复、可从崩溃恢复（32 
   await Promise.all(
     Array.from({ length: 4 }, async () => {
       while (seeds.length > 0) await checkSeed(seeds.shift());
+    }),
+  );
+});
+
+// 每个日志跨多天、乱序、贴着半小时边界，夹杂无效时间戳和重复 id，分两次读入。
+// 缺失日志贡献过的小时必须原样保留；它首尾之外的小时必须纠正。
+async function checkSpanSeed(seed) {
+  const rng = mulberry32(1000 + seed);
+  const pick = (list) => list[Math.floor(rng() * list.length)];
+  const source = seed % 2 === 0 ? "codex" : "claude";
+  const { file, lines } = SOURCES[source];
+  const legacy = seed % 4 >= 2;
+  const crash = seed % 3 === 0 ? CRASHES[Math.floor(seed / 3) % CRASHES.length] : "";
+  const HALF_HOUR = 1.8e6;
+  const start = Date.parse("2026-02-01T00:00:00.000Z");
+  const hourOf = (at) => new Date(Math.floor(Date.parse(at) / HALF_HOUR) * HALF_HOUR).toISOString();
+
+  const randomLog = (name) => {
+    const from = Math.floor(rng() * 40);
+    return Array.from({ length: 4 + Math.floor(rng() * 5) }, (_, i) => {
+      const half = start + (from + Math.floor(rng() * 100)) * HALF_HOUR;
+      const at = new Date(half + pick([0, 1, 60_000, HALF_HOUR - 1])).toISOString();
+      return {
+        id: `${name}${rng() < 0.2 ? 0 : i}`,
+        at: rng() < 0.2 ? pick(["x", "", "1969-12-31T23:59:59.999Z", null]) : at,
+        n: 1 + Math.floor(rng() * 50),
+      };
+    });
+  };
+  const isValid = ({ at }) => Date.parse(at) >= 0;
+  const countedOf = (events) => {
+    const seen = new Set();
+    return events.filter((e) => {
+      if (!isValid(e) || (source === "claude" && seen.has(e.id))) return false;
+      seen.add(e.id);
+      return true;
+    });
+  };
+  const sumByHour = (events) => {
+    const out = {};
+    for (const { at, n } of events) out[hourOf(at)] = (out[hourOf(at)] || 0) + n;
+    return out;
+  };
+
+  const logs = Object.fromEntries(["a", "b", "c", "d"].map((name) => [name, randomLog(name)]));
+  await withSandbox(async (box) => {
+    for (const part of [0, 1]) {
+      for (const [name, events] of Object.entries(logs)) {
+        const half = part === 0 ? events.slice(0, 2) : events.slice(2);
+        const target = file(box, name);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.appendFileSync(target, lines(box, half));
+      }
+      await box.sync();
+      if (part === 0 && legacy) stripHours(box);
+    }
+    const all = sumByHour(Object.values(logs).flatMap(countedOf));
+    assert.deepEqual(totalByHour(box, source), all, `seed=${seed}: 同步后的合计`);
+
+    doubleTotals(box);
+    const lost = Object.keys(logs).filter((_, i) => i <= seed % 2);
+    for (const name of lost) fs.rmSync(file(box, name));
+    await box.sync(["--rebuild", source], { crash });
+    if (crash) await box.sync();
+
+    const contributed = new Set(lost.flatMap((name) => countedOf(logs[name]).map((e) => hourOf(e.at))));
+    const ranges = lost.map((name) => logs[name].filter(isValid).map((e) => hourOf(e.at)).sort());
+    const actual = totalByHour(box, source);
+    for (const [hour, total] of Object.entries(all)) {
+      const where = `seed=${seed} ${source} legacy=${legacy} crash=${crash} ${hour}`;
+      if (contributed.has(hour)) {
+        assert.equal(actual[hour], total * 2, `${where}: 缺失日志贡献过，应保留旧值`);
+      } else if (!ranges.some((hours) => hours[0] <= hour && hour <= hours.at(-1))) {
+        assert.equal(actual[hour], total, `${where}: 与缺失日志无关，应纠正`);
+      }
+    }
+    const settled = box.state();
+    await box.sync(["--rebuild", source]);
+    assert.deepEqual(box.state(), settled, `seed=${seed}: 重复 rebuild`);
+  });
+}
+
+test("性质：保护范围不漏掉缺失日志贡献过的小时，也不波及首尾之外（32 个固定种子）", async () => {
+  const seeds = Array.from({ length: 32 }, (_, i) => i);
+  await Promise.all(
+    Array.from({ length: 4 }, async () => {
+      while (seeds.length > 0) await checkSpanSeed(seeds.shift());
     }),
   );
 });
