@@ -134,6 +134,63 @@ describe("getUsageModelBreakdown", () => {
   });
 });
 
+describe("shared requests with abort signals", () => {
+  const args = { baseUrl: "https://example.com", accessToken: "token", from: "2026-01-01", to: "2026-01-02" };
+  let answers: Array<(value: any) => void>;
+  const ask = (signal: AbortSignal) => api.getUsageDaily({ ...args, signal });
+  const wire = (call: number) => http.get.mock.calls[call][1].signal as AbortSignal;
+
+  beforeEach(() => {
+    answers = [];
+    http.get.mockImplementation(
+      (_path: string, { signal }: any) =>
+        new Promise((resolve, reject) => {
+          answers.push(resolve);
+          signal.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })));
+        }),
+    );
+  });
+
+  it("sends one request for callers that each bring their own signal", async () => {
+    const calls = [ask(new AbortController().signal), ask(new AbortController().signal)];
+    await vi.waitFor(() => expect(http.get).toHaveBeenCalled());
+    answers[0]({ data: [1] });
+    await expect(Promise.all(calls)).resolves.toEqual([{ data: [1] }, { data: [1] }]);
+    expect(http.get).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets one caller leave without taking the request from the other", async () => {
+    const leaving = new AbortController();
+    const left = ask(leaving.signal);
+    const staying = ask(new AbortController().signal);
+    await vi.waitFor(() => expect(http.get).toHaveBeenCalled());
+    leaving.abort();
+    await expect(left).rejects.toMatchObject({ name: "AbortError" });
+    expect(wire(0).aborted).toBe(false);
+    answers[0]({ data: [1] });
+    await expect(staying).resolves.toEqual({ data: [1] });
+  });
+
+  it("aborts the request once everyone has left, and starts a new one for the next caller", async () => {
+    const leaving = new AbortController();
+    const left = ask(leaving.signal);
+    await vi.waitFor(() => expect(http.get).toHaveBeenCalled());
+    leaving.abort();
+    const next = ask(new AbortController().signal);
+    await expect(left).rejects.toMatchObject({ name: "AbortError" });
+    await vi.waitFor(() => expect(http.get).toHaveBeenCalledTimes(2));
+    expect(wire(0).aborted).toBe(true);
+    expect(wire(1).aborted).toBe(false);
+    answers[1]({ data: [2] });
+    await expect(next).resolves.toEqual({ data: [2] });
+  });
+
+  it("asks nothing for a caller that has already left", async () => {
+    await expect(ask(AbortSignal.abort())).rejects.toMatchObject({ name: "AbortError" });
+    expect(http.get).not.toHaveBeenCalled();
+  });
+});
+
 describe("request scheduling", () => {
   it("starts different GET requests concurrently", async () => {
     const resolvers: Array<(value: any) => void> = [];

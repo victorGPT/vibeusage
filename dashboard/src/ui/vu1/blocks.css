@@ -114,8 +114,9 @@
 }
 [data-skin="hardware"] [data-vu1="screen-head"] {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--spacing-s4);
+  gap: var(--spacing-s1) var(--spacing-s4);
   padding-bottom: var(--spacing-s2);
   border-bottom: 1px dashed var(--palette-gray-960-a25);
 }
