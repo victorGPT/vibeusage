@@ -156,7 +156,7 @@ test("insforge2 db validate fails on non-2xx responses", async () => {
     });
   });
 
-  await new Promise((resolve) => server.listen(0, resolve));
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address();
   const baseUrl = `http://127.0.0.1:${port}`;
 
@@ -221,7 +221,7 @@ test("insforge2 db validate honors VIBEUSAGE_HTTP_TIMEOUT_MS", async () => {
     }, 200);
   });
 
-  await new Promise((resolve) => server.listen(0, resolve));
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address();
   const baseUrl = `http://127.0.0.1:${port}`;
 
