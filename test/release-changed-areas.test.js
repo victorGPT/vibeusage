@@ -144,6 +144,30 @@ test("every path the gate references is tracked in this repository", () => {
   assert.ok(fs.existsSync(path.join(ROOT, SCRIPT)));
 });
 
+test("the step result reaches the human approval job, and publishing waits for it", () => {
+  const { changes, "mcp-confirmation": confirm, "mcp-skip": skip, "npm-publish": publish } =
+    WORKFLOW.jobs;
+  assert.deepEqual(
+    changes.outputs,
+    Object.fromEntries(
+      Object.keys(AREAS).map((area) => [area, `\${{ steps.${STEP.id}.outputs.${area} }}`]),
+    ),
+  );
+  assert.equal(confirm.if, "needs.changes.outputs.functions == 'true'");
+  assert.equal(confirm.environment.name, "insforge-mcp");
+  assert.equal(skip.if, "needs.changes.outputs.functions == 'false'");
+  for (const job of [confirm, skip, publish]) assert.ok(job.needs.includes("changes"));
+  for (const [value, job] of [["true", "mcp-confirmation"], ["false", "mcp-skip"]]) {
+    assert.ok(publish.needs.includes(job));
+    assert.ok(
+      publish.if.includes(
+        `(needs.changes.outputs.functions == '${value}' && needs.${job}.result == 'success')`,
+      ),
+      `npm-publish must wait for ${job} when functions=${value}`,
+    );
+  }
+});
+
 test("each tracked backend source triggers alone; docs and dashboard files never do", () => {
   const count = { "insforge-src/": 0, "docs/": 0, "dashboard/": 0 };
   for (const file of TRACKED) {
