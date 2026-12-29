@@ -2,7 +2,8 @@ const os = require("node:os");
 const path = require("node:path");
 const fs = require("node:fs/promises");
 
-const { ensureDir, readJson, writeJson } = require("./fs");
+const { readJson, writeJson } = require("./fs");
+const { isPlainObject, readUserJson, writeUserJson } = require("./user-config");
 
 const DEFAULT_EVENT = "SessionEnd";
 const DEFAULT_HOOK_NAME = "vibeusage-tracker";
@@ -20,83 +21,105 @@ function resolveGeminiSettingsPath({ configDir }) {
 
 async function upsertGeminiHook({
   settingsPath,
+  originalPath,
   hookCommand,
   hookName = DEFAULT_HOOK_NAME,
   matcher = DEFAULT_MATCHER,
   event = DEFAULT_EVENT,
 }) {
-  const existing = await readJson(settingsPath);
-  const settings = normalizeSettings(existing);
-  const enableResult = ensureHooksEnabled(settings);
-  const baseSettings = enableResult.settings;
-  const hooks = normalizeHooks(settings.hooks);
-  const entries = normalizeEntries(hooks[event]);
+  const settings = await readGeminiSettings(settingsPath, event);
+  if (!settings) return { changed: false, skippedReason: "settings-unreadable", backupPath: null };
+  const hooks = settings.hooks || {};
+  const entries = hooks[event] || [];
 
   const normalized = normalizeEntriesForHook(entries, { hookCommand, hookName });
-  let nextEntries = normalized.entries;
-  let changed = normalized.changed || enableResult.changed;
+  const installed = hasHook(normalized.entries, { hookCommand, hookName });
+  const enabled = settings.tools?.enableHooks === true;
+  if (enabled && installed && !normalized.changed) return { changed: false, backupPath: null };
 
-  if (!hasHook(nextEntries, { hookCommand, hookName })) {
-    nextEntries = nextEntries.concat([buildHookEntry({ hookCommand, hookName, matcher })]);
-    changed = true;
-  }
+  // Our hook only fires with tools.enableHooks on. Record what the user had so uninstall can put it
+  // back; a record from an earlier install must not outlive a user who has since turned it on.
+  if (!enabled) await writeJson(originalPath, { tools: settings.tools ?? null });
+  else if (!installed) await fs.rm(originalPath, { force: true });
 
-  if (!changed) return { changed: false, backupPath: null };
-
-  const nextHooks = { ...hooks, [event]: nextEntries };
-  const nextSettings = { ...baseSettings, hooks: nextHooks };
-  const backupPath = await writeGeminiSettings({ settingsPath, settings: nextSettings });
+  const nextEntries = installed
+    ? normalized.entries
+    : entries.concat([buildHookEntry({ hookCommand, hookName, matcher })]);
+  const backupPath = await writeUserJson(settingsPath, {
+    ...settings,
+    tools: { ...settings.tools, enableHooks: true },
+    hooks: { ...hooks, [event]: nextEntries },
+  });
   return { changed: true, backupPath };
 }
 
 async function removeGeminiHook({
   settingsPath,
+  originalPath,
   hookCommand,
   hookName = DEFAULT_HOOK_NAME,
   event = DEFAULT_EVENT,
 }) {
-  const existing = await readJson(settingsPath);
-  if (!existing) return { removed: false, skippedReason: "settings-missing" };
+  const settings = await readGeminiSettings(settingsPath, event);
+  if (!settings) return { removed: false, skippedReason: "settings-unreadable" };
 
-  const settings = normalizeSettings(existing);
-  const hooks = normalizeHooks(settings.hooks);
-  const entries = normalizeEntries(hooks[event]);
-  if (entries.length === 0) return { removed: false, skippedReason: "hook-missing" };
-
+  const hooks = settings.hooks || {};
   let removed = false;
   const nextEntries = [];
-  for (const entry of entries) {
+  for (const entry of hooks[event] || []) {
     const res = stripHookFromEntry(entry, { hookCommand, hookName });
     if (res.removed) removed = true;
     if (res.entry) nextEntries.push(res.entry);
   }
 
-  if (!removed) return { removed: false, skippedReason: "hook-missing" };
-
-  const nextHooks = { ...hooks };
-  if (nextEntries.length > 0) nextHooks[event] = nextEntries;
-  else delete nextHooks[event];
-
   const nextSettings = { ...settings };
-  if (Object.keys(nextHooks).length > 0) nextSettings.hooks = nextHooks;
-  else delete nextSettings.hooks;
+  if (removed) {
+    nextSettings.hooks = { ...hooks, [event]: nextEntries };
+    if (nextEntries.length === 0) delete nextSettings.hooks[event];
+    if (Object.keys(nextSettings.hooks).length === 0) delete nextSettings.hooks;
+  }
 
-  const backupPath = await writeGeminiSettings({ settingsPath, settings: nextSettings });
+  const original = await readJson(originalPath);
+  const restoreTools = Boolean(original) && settings.tools?.enableHooks === true;
+  if (restoreTools) {
+    nextSettings.tools = { ...settings.tools, enableHooks: original.tools?.enableHooks };
+    if (nextSettings.tools.enableHooks === undefined) delete nextSettings.tools.enableHooks;
+    if (!original.tools && Object.keys(nextSettings.tools).length === 0) delete nextSettings.tools;
+  }
+
+  const changed = removed || restoreTools;
+  const backupPath = changed ? await writeUserJson(settingsPath, nextSettings) : null;
+  await fs.rm(originalPath, { force: true });
+  if (!changed) return { removed: false, skippedReason: "hook-missing" };
   return { removed: true, skippedReason: null, backupPath };
 }
 
-async function isGeminiHookConfigured({
+// Returns { readable, configured }.
+async function probeGeminiHook({
   settingsPath,
   hookCommand,
   hookName = DEFAULT_HOOK_NAME,
   event = DEFAULT_EVENT,
 }) {
-  const settings = await readJson(settingsPath);
-  if (!settings || typeof settings !== "object") return false;
-  const hooks = settings.hooks;
-  if (!hooks || typeof hooks !== "object") return false;
-  const entries = normalizeEntries(hooks[event]);
-  return hasHook(entries, { hookCommand, hookName });
+  const settings = await readGeminiSettings(settingsPath, event);
+  if (!settings) return { readable: false, configured: false };
+  return {
+    readable: true,
+    configured: hasHook(settings.hooks?.[event] || [], { hookCommand, hookName }),
+  };
+}
+
+// {} when missing. Null when rewriting the file would lose user content: Gemini accepts comments in
+// settings.json, which JSON.parse rejects, and a value of the wrong type would have to be replaced.
+async function readGeminiSettings(settingsPath, event) {
+  const { status, value } = await readUserJson(settingsPath);
+  if (status === "missing") return {};
+  if (status !== "ok") return null;
+  const { tools, hooks } = value;
+  if (tools !== undefined && !isPlainObject(tools)) return null;
+  if (hooks !== undefined && !isPlainObject(hooks)) return null;
+  if (hooks?.[event] !== undefined && !Array.isArray(hooks[event])) return null;
+  return value;
 }
 
 function buildGeminiHookCommand(notifyPath) {
@@ -115,22 +138,6 @@ function buildHookEntry({ hookCommand, hookName, matcher }) {
   return entry;
 }
 
-function normalizeSettings(raw) {
-  return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-}
-
-function normalizeHooks(raw) {
-  return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-}
-
-function normalizeTools(raw) {
-  return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-}
-
-function normalizeEntries(raw) {
-  return Array.isArray(raw) ? raw.slice() : [];
-}
-
 function normalizeCommand(cmd) {
   if (Array.isArray(cmd)) return cmd.map((v) => String(v)).join("\u0000");
   if (typeof cmd === "string") return cmd.trim();
@@ -143,13 +150,6 @@ function normalizeName(name) {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function ensureHooksEnabled(settings) {
-  const tools = normalizeTools(settings.tools);
-  if (tools.enableHooks === true) return { settings, changed: false };
-  const nextTools = { ...tools, enableHooks: true };
-  return { settings: { ...settings, tools: nextTools }, changed: true };
-}
-
 function hookMatches(hook, { hookCommand, hookName, requireCommand = false }) {
   if (!hook || typeof hook !== "object") return false;
   const name = normalizeName(hook.name);
@@ -158,7 +158,8 @@ function hookMatches(hook, { hookCommand, hookName, requireCommand = false }) {
   const targetCmd = normalizeCommand(hookCommand);
   const commandMatches = Boolean(cmd && targetCmd && cmd === targetCmd);
   if (requireCommand) return commandMatches;
-  const nameMatches = Boolean(name && targetName && name === targetName);
+  // Our name on a command that is not our script is the user's own hook, not an older install.
+  const nameMatches = Boolean(name && name === targetName && cmd?.includes("notify.cjs"));
   return Boolean(commandMatches || nameMatches);
 }
 
@@ -259,22 +260,6 @@ function quoteArg(value) {
   return `"${v.replace(/"/g, '\\"')}"`;
 }
 
-async function writeGeminiSettings({ settingsPath, settings }) {
-  await ensureDir(path.dirname(settingsPath));
-  let backupPath = null;
-  try {
-    const st = await fs.stat(settingsPath);
-    if (st && st.isFile()) {
-      backupPath = `${settingsPath}.bak.${new Date().toISOString().replace(/[:.]/g, "-")}`;
-      await fs.copyFile(settingsPath, backupPath);
-    }
-  } catch (_e) {
-    // Ignore missing file.
-  }
-  await writeJson(settingsPath, settings);
-  return backupPath;
-}
-
 module.exports = {
   DEFAULT_EVENT,
   DEFAULT_HOOK_NAME,
@@ -284,5 +269,5 @@ module.exports = {
   buildGeminiHookCommand,
   upsertGeminiHook,
   removeGeminiHook,
-  isGeminiHookConfigured,
+  probeGeminiHook,
 };

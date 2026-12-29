@@ -40,6 +40,8 @@ function createKimiIntegration({ name, summaryLabel, statusLabel, ctxKey }) {
         detail: state.drifted
           ? "Run vibeusage init to reconcile hooks"
           : "Run vibeusage init to install hooks",
+        initPreviewStatus: "updated",
+        initPreviewDetail: "Will install hooks",
       });
     },
     async install(ctx) {
@@ -53,6 +55,9 @@ function createKimiIntegration({ name, summaryLabel, statusLabel, ctxKey }) {
         configPath: ctx[ctxKey].configPath,
         hookCommand: ctx[ctxKey].hookCommand,
       });
+      if (result.skippedReason === "config-unreadable") {
+        return action(this, "skipped", false, "config.toml unreadable");
+      }
       return action(
         this,
         result.changed ? "installed" : "set",
