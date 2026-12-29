@@ -79,8 +79,8 @@ if (args[1] === "marketplace" && args[2] === "add") {
   const manifest = readJson(path.join(source, ".claude-plugin", "marketplace.json"), null);
   const marketplaces = ensureMarketplaces();
   marketplaces[manifest.name] = {
-    source: { source: "path", path: source },
-    installLocation: path.join(pluginsDir, "marketplaces", manifest.name),
+    source: { source: "directory", path: source },
+    installLocation: source,
     lastUpdated: "2026-04-06T00:00:00.000Z",
   };
   writeJson(knownMarketplacesPath, marketplaces);

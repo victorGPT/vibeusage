@@ -50,17 +50,31 @@ async function installOpenclawSessionPlugin({
     openclawHome: paths.openclawHome,
   });
 
-  const installResult = runOpenclawCli(["plugins", "install", "--link", paths.pluginEntryDir], env);
+  const before = await probeOpenclawSessionPluginState({ home, trackerDir, env });
+  if (before.configured) return { ...before, changed: false };
+
+  // OpenClaw asks for source confirmation on every local install, so never repeat one the user
+  // already confirmed.
+  const installArgs = ["plugins", "install", "--link", paths.pluginEntryDir];
+  const installResult = before.linked ? { code: 0 } : runOpenclawCli(installArgs, env);
   if (installResult.skippedReason) {
-    return { configured: false, ...paths, ...installResult };
+    return {
+      configured: false,
+      ...paths,
+      ...installResult,
+      ...confirmationRequired(installResult, [...installArgs, "--force"]),
+    };
   }
 
-  const enableResult = runOpenclawCli(["plugins", "enable", paths.pluginId], env);
+  const enableArgs = ["plugins", "enable", paths.pluginId];
+  const enableResult =
+    before.linked && before.enabled ? { code: 0 } : runOpenclawCli(enableArgs, env);
   if (enableResult.skippedReason) {
     return {
       configured: false,
       ...paths,
       skippedReason: enableResult.skippedReason,
+      ...confirmationRequired(enableResult, enableArgs),
       error: enableResult.error,
       stdout: `${installResult.stdout || ""}\n${enableResult.stdout || ""}`.trim(),
       stderr: `${installResult.stderr || ""}\n${enableResult.stderr || ""}`.trim(),
@@ -277,6 +291,21 @@ async function removeOpenclawSessionPluginConfig({
   await fs.rm(pluginEntryDir, { recursive: true, force: true }).catch(() => {});
 
   return { removed: changed || hadFiles, ...paths };
+}
+
+// Without a terminal, OpenClaw 2026.9.5 refuses to install a non-ClawHub source or to accept plugin
+// capabilities. Only the user may confirm either, so hand back the command to run.
+function confirmationRequired(result, args) {
+  const output = `${result.stderr || ""}\n${result.stdout || ""}`;
+  if (!/Install cancelled; rerun with --force|requires capability consent/i.test(output)) return {};
+  return {
+    skippedReason: "openclaw-confirmation-required",
+    confirmCommand: ["openclaw", ...args].map(quoteShellArg).join(" "),
+  };
+}
+
+function quoteShellArg(value) {
+  return /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`;
 }
 
 function runOpenclawCli(args, env = process.env) {
