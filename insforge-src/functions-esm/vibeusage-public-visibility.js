@@ -23,8 +23,15 @@ export default withRequestLogging("vibeusage-public-visibility", async function 
   if (!auth.ok) return json({ error: auth.error || "Unauthorized" }, auth.status || 401);
 
   if (request.method === "GET") {
-    const state = await getPublicVisibilityState({ edgeClient: auth.edgeClient, userId: auth.userId });
-    return json(state, 200);
+    try {
+      const state = await getPublicVisibilityState({
+        edgeClient: auth.edgeClient,
+        userId: auth.userId,
+      });
+      return json(state, 200);
+    } catch (err) {
+      return json({ error: err?.message || "Failed to read public visibility" }, 500);
+    }
   }
 
   const body = await readJson(request);
