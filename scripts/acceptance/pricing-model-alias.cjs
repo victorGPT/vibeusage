@@ -2,7 +2,8 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { resolveModelIdentity } = require("../../insforge-src/shared/model-identity");
+require("../../insforge-src/shared/usage-model-core.mjs");
+const { resolveModelIdentity } = globalThis.__vibeusageUsageModelCore;
 
 class DatabaseStub {
   constructor() {
@@ -122,7 +123,11 @@ async function main() {
     },
   };
 
-  const { resolvePricingProfile } = require("../../insforge-src/shared/pricing");
+  require("../../insforge-src/shared/runtime-primitives-core.mjs");
+  require("../../insforge-src/shared/usage-model-core.mjs");
+  require("../../insforge-src/shared/env-core.mjs");
+  require("../../insforge-src/shared/pricing-core.mjs");
+  const { resolvePricingProfile } = globalThis.__vibeusagePricingCore;
   const identityMap = await resolveModelIdentity({
     edgeClient: createClientStub(),
     usageModels: ["claude-opus-4-5-20251101"],

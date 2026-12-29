@@ -2,7 +2,9 @@
 
 "use strict";
 
-const { computeBillableTotalTokens } = require("../../insforge-src/shared/usage-billable");
+require("../../insforge-src/shared/runtime-primitives-core.mjs");
+require("../../insforge-src/shared/usage-metrics-core.mjs");
+const { computeBillableTotalTokens } = globalThis.__vibeusageUsageMetricsCore;
 
 const BILLABLE_RULE_VERSION = 1;
 const CURSOR_FIELDS = ["hour_start", "user_id", "device_id", "source", "model"];

@@ -1,7 +1,12 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 
-const { fetchRollupRows } = require("../insforge-src/shared/usage-rollup");
+require("../insforge-src/shared/canary-core.mjs");
+require("../insforge-src/shared/pagination-core.mjs");
+require("../insforge-src/shared/runtime-primitives-core.mjs");
+require("../insforge-src/shared/usage-metrics-core.mjs");
+require("../insforge-src/shared/usage-rollup-core.mjs");
+const { fetchRollupRows } = globalThis.__vibeusageUsageRollupCore;
 
 const ROW_LIMIT = 1000;
 
