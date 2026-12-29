@@ -13,6 +13,16 @@ test("isPublicShareToken rejects uppercase pv1 user tokens", () => {
   assert.equal(isPublicShareToken(token), false);
 });
 
+test("isPublicShareToken accepts only exact lowercase pv2 tokens", () => {
+  const hex = "0123456789abcdef".repeat(4);
+  assert.equal(isPublicShareToken(`pv2-${hex}`), true);
+  assert.equal(isPublicShareToken(`pv2-${hex.toUpperCase()}`), false);
+  assert.equal(isPublicShareToken(`pv2-${hex.slice(1)}`), false);
+  assert.equal(isPublicShareToken(`pv2-${hex}0`), false);
+  assert.equal(isPublicShareToken(`pv2-${hex.slice(1)}g`), false);
+  assert.equal(isPublicShareToken(`pv2-${hex}\n`), false);
+});
+
 test("isPublicShareToken rejects legacy 64-hex tokens", () => {
   const token = "a".repeat(64);
   assert.equal(isPublicShareToken(token), false);

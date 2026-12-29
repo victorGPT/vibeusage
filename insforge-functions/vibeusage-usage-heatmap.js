@@ -1402,51 +1402,92 @@ async function createEdgeClient(options) {
   return createClient(options);
 }
 
-// insforge-src/shared/public-sharing-core.mjs
-var CORE_KEY7 = "__vibeusagePublicSharingCore";
-var PUBLIC_USER_TOKEN_RE = /^pv1-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
-function buildPublicShareToken(userId) {
-  if (typeof userId !== "string") return "";
-  const normalized = userId.trim().toLowerCase();
-  if (!normalized) return "";
-  return `pv1-${normalized}`;
+// insforge-src/shared/crypto-core.mjs
+var CORE_KEY7 = "__vibeusageCryptoCore";
+function toHex(buffer) {
+  return Array.from(new Uint8Array(buffer)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
-function disabledState() {
-  return {
-    enabled: false,
-    updated_at: null,
-    share_token: null
-  };
+async function sha256Hex(input) {
+  const data = new TextEncoder().encode(String(input ?? ""));
+  return toHex(await crypto.subtle.digest("SHA-256", data));
+}
+async function hmacSha256Hex(secret, input) {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  return toHex(await crypto.subtle.sign("HMAC", key, encoder.encode(input)));
+}
+if (!globalThis[CORE_KEY7]) {
+  Object.defineProperty(globalThis, CORE_KEY7, {
+    value: {
+      toHex,
+      sha256Hex,
+      hmacSha256Hex
+    },
+    configurable: true,
+    enumerable: false,
+    writable: false
+  });
+}
+
+// insforge-src/shared/public-sharing-core.mjs
+var CORE_KEY8 = "__vibeusagePublicSharingCore";
+var cryptoCore = globalThis.__vibeusageCryptoCore;
+if (!cryptoCore) throw new Error("crypto core not initialized");
+var NONCE_PREFIX = "pv2:";
+var NONCE_BYTES = 16;
+var SHARE_TOKEN_RE = /^pv2-([0-9a-f]{32})([0-9a-f]{32})$/;
+var LEGACY_TOKEN_RE = /^pv1-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+function createStoredNonce() {
+  const bytes = crypto.getRandomValues(new Uint8Array(NONCE_BYTES));
+  return NONCE_PREFIX + cryptoCore.toHex(bytes);
+}
+function requireSigningKey(signingKey) {
+  if (typeof signingKey !== "string" || signingKey.length === 0) {
+    throw new Error("Share link signing key is not configured");
+  }
+  return signingKey;
+}
+async function buildShareToken({ row, signingKey }) {
+  const key = requireSigningKey(signingKey);
+  const stored = String(row.token_hash ?? "");
+  if (!stored.startsWith(NONCE_PREFIX)) return `pv1-${row.user_id}`;
+  const nonce = stored.slice(NONCE_PREFIX.length);
+  const mac = await cryptoCore.hmacSha256Hex(key, `vibeusage-share-link:v2:${row.user_id}:${nonce}`);
+  return `pv2-${nonce}${mac.slice(0, 32)}`;
+}
+function constantTimeEqual(left, right) {
+  if (left.length !== right.length) return false;
+  let diff = 0;
+  for (let i = 0; i < left.length; i += 1) diff |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  return diff === 0;
 }
 function normalizeUpdatedAt(value) {
   return typeof value === "string" ? value : null;
 }
-function normalizeToken(value) {
+function parseShareToken(value) {
   if (typeof value !== "string") return null;
-  const token = value.trim();
-  if (!token) return null;
-  if (token.length > 256) return null;
-  return token;
-}
-function normalizeShareToken(value) {
-  const token = normalizeToken(value);
-  if (!token) return null;
-  const normalized = token.toLowerCase();
-  if (token !== normalized) return null;
-  const publicUserMatch = normalized.match(PUBLIC_USER_TOKEN_RE);
-  if (publicUserMatch?.[1]) {
-    return { kind: "user", userId: publicUserMatch[1] };
-  }
+  const current = value.match(SHARE_TOKEN_RE);
+  if (current) return { column: "token_hash", value: NONCE_PREFIX + current[1] };
+  const legacy = value.match(LEGACY_TOKEN_RE);
+  if (legacy) return { column: "user_id", value: legacy[1] };
   return null;
 }
 function isPublicShareToken(value) {
-  return Boolean(normalizeShareToken(value));
+  return Boolean(parseShareToken(value));
 }
-async function resolvePublicUserId({ dbClient, token }) {
-  if (!dbClient || !token) return null;
-  const { data, error } = await dbClient.database.from("vibeusage_public_views").select("user_id").eq("user_id", token.userId).is("revoked_at", null).maybeSingle();
+async function resolvePublicUserId({ dbClient, shareToken, signingKey }) {
+  const lookup = parseShareToken(shareToken);
+  if (!lookup) return null;
+  const { data, error } = await dbClient.database.from("vibeusage_public_views").select("user_id,token_hash").eq(lookup.column, lookup.value).is("revoked_at", null).maybeSingle();
   if (error || !data?.user_id) return null;
-  return data.user_id;
+  const currentToken = await buildShareToken({ row: data, signingKey });
+  return constantTimeEqual(currentToken, shareToken) ? data.user_id : null;
 }
 async function resolvePublicView({
   baseUrl,
@@ -1455,8 +1496,7 @@ async function resolvePublicView({
   anonKey,
   createServiceClient
 } = {}) {
-  const token = normalizeShareToken(shareToken);
-  if (!token) {
+  if (!isPublicShareToken(shareToken)) {
     return { ok: false, edgeClient: null, userId: null };
   }
   if (typeof serviceRoleKey !== "string" || serviceRoleKey.length === 0) {
@@ -1470,7 +1510,11 @@ async function resolvePublicView({
     anonKey: anonKey || serviceRoleKey,
     edgeFunctionToken: serviceRoleKey
   });
-  const resolvedUserId = await resolvePublicUserId({ dbClient, token });
+  const resolvedUserId = await resolvePublicUserId({
+    dbClient,
+    shareToken,
+    signingKey: serviceRoleKey
+  });
   if (!resolvedUserId) {
     return { ok: false, edgeClient: null, userId: null };
   }
@@ -1480,30 +1524,17 @@ async function resolvePublicView({
   }
   return { ok: true, edgeClient: dbClient, userId: resolvedUserId };
 }
-async function getPublicVisibilityState({ edgeClient, userId }) {
-  if (!edgeClient || typeof userId !== "string" || userId.trim().length === 0) {
-    return disabledState();
-  }
-  try {
-    const { data, error } = await edgeClient.database.from("vibeusage_public_views").select("user_id,revoked_at,updated_at").eq("user_id", userId).maybeSingle();
-    if (error) return disabledState();
-    const enabled = Boolean(data && !data.revoked_at);
-    return {
-      enabled,
-      updated_at: normalizeUpdatedAt(data?.updated_at),
-      share_token: enabled ? buildPublicShareToken(userId) : null
-    };
-  } catch (_error) {
-    return disabledState();
-  }
+async function getPublicVisibilityState({ edgeClient, userId, signingKey }) {
+  const { data, error } = await edgeClient.database.from("vibeusage_public_views").select("user_id,token_hash,revoked_at,updated_at").eq("user_id", userId).maybeSingle();
+  if (error) throw new Error(error.message || "Failed to read public visibility row");
+  const enabled = Boolean(data && !data.revoked_at);
+  return {
+    enabled,
+    updated_at: normalizeUpdatedAt(data?.updated_at),
+    share_token: enabled ? await buildShareToken({ row: data, signingKey }) : null
+  };
 }
-async function setPublicVisibilityState({
-  edgeClient,
-  userId,
-  enabled,
-  nowIso,
-  sha256Hex
-} = {}) {
+async function setPublicVisibilityState({ edgeClient, userId, enabled, nowIso, signingKey } = {}) {
   if (!edgeClient) throw new TypeError("edgeClient is required");
   if (typeof userId !== "string" || userId.trim().length === 0) {
     throw new TypeError("userId is required");
@@ -1511,42 +1542,23 @@ async function setPublicVisibilityState({
   if (typeof enabled !== "boolean") {
     throw new TypeError("enabled must be boolean");
   }
-  if (typeof sha256Hex !== "function") {
-    throw new TypeError("sha256Hex is required");
-  }
   if (enabled) {
-    await enablePublicVisibility({ edgeClient, userId, nowIso, sha256Hex });
+    requireSigningKey(signingKey);
+    await enablePublicVisibility({ edgeClient, userId, nowIso });
   } else {
     await disablePublicVisibility({ edgeClient, userId, nowIso });
   }
-  return getPublicVisibilityState({ edgeClient, userId });
+  return getPublicVisibilityState({ edgeClient, userId, signingKey });
 }
-async function enablePublicVisibility({ edgeClient, userId, nowIso, sha256Hex }) {
-  const table = edgeClient.database.from("vibeusage_public_views");
-  const shareToken = buildPublicShareToken(userId);
-  const tokenHash = await sha256Hex(shareToken);
-  const updatedAt = typeof nowIso === "string" && nowIso ? nowIso : (/* @__PURE__ */ new Date()).toISOString();
-  const nextRow = {
-    user_id: userId,
-    token_hash: tokenHash,
+async function enablePublicVisibility({ edgeClient, userId, nowIso }) {
+  const activeRow = {
+    token_hash: createStoredNonce(),
     revoked_at: null,
-    updated_at: updatedAt
+    updated_at: typeof nowIso === "string" && nowIso ? nowIso : (/* @__PURE__ */ new Date()).toISOString()
   };
-  if (typeof table.upsert === "function") {
-    try {
-      const { error: upsertErr } = await table.upsert([nextRow], { onConflict: "user_id" });
-      if (!upsertErr) return;
-    } catch (_error) {
-    }
-  }
-  const { data: existing, error: selectErr } = await table.select("user_id").eq("user_id", userId).maybeSingle();
-  if (selectErr) throw new Error(selectErr.message || "Failed to select public visibility row");
-  if (existing?.user_id) {
-    const { error: updateErr } = await table.update({ token_hash: tokenHash, revoked_at: null, updated_at: updatedAt }).eq("user_id", userId);
-    if (updateErr) throw new Error(updateErr.message || "Failed to update public visibility row");
-    return;
-  }
-  const { error: insertErr } = await table.insert([nextRow]);
+  const { error: updateErr } = await edgeClient.database.from("vibeusage_public_views").update(activeRow).eq("user_id", userId).not("revoked_at", "is", null);
+  if (updateErr) throw new Error(updateErr.message || "Failed to update public visibility row");
+  const { error: insertErr } = await edgeClient.database.from("vibeusage_public_views").upsert([{ user_id: userId, ...activeRow }], { onConflict: "user_id", ignoreDuplicates: true });
   if (insertErr) throw new Error(insertErr.message || "Failed to insert public visibility row");
 }
 async function disablePublicVisibility({ edgeClient, userId, nowIso }) {
@@ -1554,10 +1566,9 @@ async function disablePublicVisibility({ edgeClient, userId, nowIso }) {
   const { error } = await edgeClient.database.from("vibeusage_public_views").update({ revoked_at: updatedAt, updated_at: updatedAt }).eq("user_id", userId);
   if (error) throw new Error(error.message || "Failed to revoke public visibility row");
 }
-if (!globalThis[CORE_KEY7]) {
-  Object.defineProperty(globalThis, CORE_KEY7, {
+if (!globalThis[CORE_KEY8]) {
+  Object.defineProperty(globalThis, CORE_KEY8, {
     value: {
-      buildPublicShareToken,
       isPublicShareToken,
       resolvePublicView,
       getPublicVisibilityState,
@@ -1606,7 +1617,7 @@ var getAccessContext2 = ({ baseUrl, bearer, allowPublic = false }) => authCore.g
 });
 
 // insforge-src/shared/debug-core.mjs
-var CORE_KEY8 = "__vibeusageDebugCore";
+var CORE_KEY9 = "__vibeusageDebugCore";
 var envCore3 = globalThis.__vibeusageEnvCore;
 if (!envCore3) throw new Error("env core not initialized");
 function isDebugEnabled(url) {
@@ -1648,8 +1659,8 @@ function withSlowQueryDebugPayload(body, options) {
     debug: buildSlowQueryDebugPayload(options)
   };
 }
-if (!globalThis[CORE_KEY8]) {
-  Object.defineProperty(globalThis, CORE_KEY8, {
+if (!globalThis[CORE_KEY9]) {
+  Object.defineProperty(globalThis, CORE_KEY9, {
     value: {
       isDebugEnabled,
       buildSlowQueryDebugPayload,
@@ -1662,7 +1673,7 @@ if (!globalThis[CORE_KEY8]) {
 }
 
 // insforge-src/shared/http-core.mjs
-var CORE_KEY9 = "__vibeusageHttpCore";
+var CORE_KEY10 = "__vibeusageHttpCore";
 var corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -1699,8 +1710,8 @@ async function readJson(request) {
     return { error: "Invalid JSON", status: 400, data: null };
   }
 }
-if (!globalThis[CORE_KEY9]) {
-  Object.defineProperty(globalThis, CORE_KEY9, {
+if (!globalThis[CORE_KEY10]) {
+  Object.defineProperty(globalThis, CORE_KEY10, {
     value: {
       corsHeaders,
       handleOptions,
@@ -1715,7 +1726,7 @@ if (!globalThis[CORE_KEY9]) {
 }
 
 // insforge-src/shared/usage-response-core.mjs
-var CORE_KEY10 = "__vibeusageUsageResponseCore";
+var CORE_KEY11 = "__vibeusageUsageResponseCore";
 var debugCore = globalThis.__vibeusageDebugCore;
 var httpCore = globalThis.__vibeusageHttpCore;
 if (!debugCore) throw new Error("debug core not initialized");
@@ -1744,7 +1755,7 @@ function createUsageJsonResponder({ url, logger, extraHeaders } = {}) {
     );
   };
 }
-Object.defineProperty(globalThis, CORE_KEY10, {
+Object.defineProperty(globalThis, CORE_KEY11, {
   value: {
     createUsageJsonResponder,
     mergeUsageDebugPayload,
@@ -1811,7 +1822,7 @@ function respondUsageRequestError(respond, result) {
 }
 
 // insforge-src/shared/usage-filter-request-core.mjs
-var CORE_KEY11 = "__vibeusageUsageFilterRequestCore";
+var CORE_KEY12 = "__vibeusageUsageFilterRequestCore";
 var runtimePrimitivesCore2 = globalThis.__vibeusageRuntimePrimitivesCore;
 var usageModelCore2 = globalThis.__vibeusageUsageModelCore;
 if (!runtimePrimitivesCore2) throw new Error("runtime primitives core not initialized");
@@ -1873,8 +1884,8 @@ async function resolveUsageFilterRequestSnapshot({ url, edgeClient, effectiveDat
     aliasTimeline: filterContext.aliasTimeline
   };
 }
-if (!globalThis[CORE_KEY11]) {
-  Object.defineProperty(globalThis, CORE_KEY11, {
+if (!globalThis[CORE_KEY12]) {
+  Object.defineProperty(globalThis, CORE_KEY12, {
     value: {
       resolveUsageModelRequestParams,
       resolveUsageFilterRequestParams,
@@ -1898,7 +1909,7 @@ var resolveUsageFilterRequestContext2 = usageFilterRequestCore.resolveUsageFilte
 var resolveUsageFilterRequestSnapshot2 = usageFilterRequestCore.resolveUsageFilterRequestSnapshot;
 
 // insforge-src/shared/logging-core.mjs
-var CORE_KEY12 = "__vibeusageLoggingCore";
+var CORE_KEY13 = "__vibeusageLoggingCore";
 var envCore4 = globalThis.__vibeusageEnvCore;
 if (!envCore4) throw new Error("env core not initialized");
 function createRequestId() {
@@ -1996,8 +2007,8 @@ function logSlowQuery(logger, fields) {
 function getSlowQueryThresholdMs3() {
   return envCore4.getSlowQueryThresholdMs();
 }
-if (!globalThis[CORE_KEY12]) {
-  Object.defineProperty(globalThis, CORE_KEY12, {
+if (!globalThis[CORE_KEY13]) {
+  Object.defineProperty(globalThis, CORE_KEY13, {
     value: {
       createLogger,
       withRequestLogging,
@@ -2018,7 +2029,7 @@ var withRequestLogging2 = loggingCore.withRequestLogging;
 var logSlowQuery2 = loggingCore.logSlowQuery;
 
 // insforge-src/shared/canary-core.mjs
-var CORE_KEY13 = "__vibeusageCanaryCore";
+var CORE_KEY14 = "__vibeusageCanaryCore";
 function isCanaryTag(value) {
   if (typeof value !== "string") return false;
   return value.trim().toLowerCase() === "canary";
@@ -2028,8 +2039,8 @@ function applyCanaryFilter(query, { source, model } = {}) {
   if (isCanaryTag(source) || isCanaryTag(model)) return query;
   return query.neq("source", "canary").neq("model", "canary");
 }
-if (!globalThis[CORE_KEY13]) {
-  Object.defineProperty(globalThis, CORE_KEY13, {
+if (!globalThis[CORE_KEY14]) {
+  Object.defineProperty(globalThis, CORE_KEY14, {
     value: {
       applyCanaryFilter,
       isCanaryTag
@@ -2041,7 +2052,7 @@ if (!globalThis[CORE_KEY13]) {
 }
 
 // insforge-src/shared/pagination-core.mjs
-var CORE_KEY14 = "__vibeusagePaginationCore";
+var CORE_KEY15 = "__vibeusagePaginationCore";
 var MAX_PAGE_SIZE = 1e3;
 function normalizePageSize(value) {
   const size = Number(value);
@@ -2075,8 +2086,8 @@ async function forEachPage({ createQuery, pageSize, onPage }) {
   }
   return { error: null };
 }
-if (!globalThis[CORE_KEY14]) {
-  Object.defineProperty(globalThis, CORE_KEY14, {
+if (!globalThis[CORE_KEY15]) {
+  Object.defineProperty(globalThis, CORE_KEY15, {
     value: {
       MAX_PAGE_SIZE,
       normalizePageSize,
@@ -2089,7 +2100,7 @@ if (!globalThis[CORE_KEY14]) {
 }
 
 // insforge-src/shared/usage-filter-core.mjs
-var CORE_KEY15 = "__vibeusageUsageFilterCore";
+var CORE_KEY16 = "__vibeusageUsageFilterCore";
 var usageModelCore3 = globalThis.__vibeusageUsageModelCore;
 if (!usageModelCore3) throw new Error("usage-model core not initialized");
 var { extractDateKey: extractDateKey2, matchesCanonicalModelAtDate: matchesCanonicalModelAtDate2 } = usageModelCore3;
@@ -2103,8 +2114,8 @@ function shouldIncludeUsageRow({ row, canonicalModel, hasModelFilter, aliasTimel
     timeline: aliasTimeline
   });
 }
-if (!globalThis[CORE_KEY15]) {
-  Object.defineProperty(globalThis, CORE_KEY15, {
+if (!globalThis[CORE_KEY16]) {
+  Object.defineProperty(globalThis, CORE_KEY16, {
     value: {
       shouldIncludeUsageRow
     },
@@ -2115,7 +2126,7 @@ if (!globalThis[CORE_KEY15]) {
 }
 
 // insforge-src/shared/usage-hourly-query-core.mjs
-var CORE_KEY16 = "__vibeusageUsageHourlyQueryCore";
+var CORE_KEY17 = "__vibeusageUsageHourlyQueryCore";
 var usageModelCore4 = globalThis.__vibeusageUsageModelCore;
 if (!usageModelCore4) throw new Error("usage-model core not initialized");
 var canaryCore = globalThis.__vibeusageCanaryCore;
@@ -2188,8 +2199,8 @@ async function forEachHourlyUsagePage({
   });
   return { error, rowCount };
 }
-if (!globalThis[CORE_KEY16]) {
-  Object.defineProperty(globalThis, CORE_KEY16, {
+if (!globalThis[CORE_KEY17]) {
+  Object.defineProperty(globalThis, CORE_KEY17, {
     value: {
       DEFAULT_HOURLY_USAGE_SELECT,
       DETAILED_HOURLY_USAGE_SELECT,
@@ -2204,7 +2215,7 @@ if (!globalThis[CORE_KEY16]) {
 }
 
 // insforge-src/shared/usage-metrics-core.mjs
-var CORE_KEY17 = "__vibeusageUsageMetricsCore";
+var CORE_KEY18 = "__vibeusageUsageMetricsCore";
 var BILLABLE_INPUT_OUTPUT_REASONING = /* @__PURE__ */ new Set(["codex", "every-code"]);
 var BILLABLE_ADD_ALL = /* @__PURE__ */ new Set(["claude", "opencode"]);
 var BILLABLE_TOTAL = /* @__PURE__ */ new Set(["gemini"]);
@@ -2345,10 +2356,10 @@ var coreValue = {
   buildUsageTotalsPayload,
   buildUsageBucketPayload
 };
-if (globalThis[CORE_KEY17] && typeof globalThis[CORE_KEY17] === "object") {
-  Object.assign(globalThis[CORE_KEY17], coreValue);
+if (globalThis[CORE_KEY18] && typeof globalThis[CORE_KEY18] === "object") {
+  Object.assign(globalThis[CORE_KEY18], coreValue);
 } else {
-  Object.defineProperty(globalThis, CORE_KEY17, {
+  Object.defineProperty(globalThis, CORE_KEY18, {
     value: coreValue,
     configurable: true,
     enumerable: false,
@@ -2357,7 +2368,7 @@ if (globalThis[CORE_KEY17] && typeof globalThis[CORE_KEY17] === "object") {
 }
 
 // insforge-src/shared/usage-row-core.mjs
-var CORE_KEY18 = "__vibeusageUsageRowCore";
+var CORE_KEY19 = "__vibeusageUsageRowCore";
 var DEFAULT_SOURCE = "codex";
 var DEFAULT_MODEL2 = "unknown";
 var runtimePrimitivesCore4 = globalThis.__vibeusageRuntimePrimitivesCore;
@@ -2407,8 +2418,8 @@ function resolveHourlyUsageRowState({
     usageKey
   };
 }
-if (!globalThis[CORE_KEY18]) {
-  Object.defineProperty(globalThis, CORE_KEY18, {
+if (!globalThis[CORE_KEY19]) {
+  Object.defineProperty(globalThis, CORE_KEY19, {
     value: {
       resolveHourlyUsageRowState
     },
@@ -2419,7 +2430,7 @@ if (!globalThis[CORE_KEY18]) {
 }
 
 // insforge-src/shared/usage-row-collector-core.mjs
-var CORE_KEY19 = "__vibeusageUsageRowCollectorCore";
+var CORE_KEY20 = "__vibeusageUsageRowCollectorCore";
 var usageFilterCore = globalThis.__vibeusageUsageFilterCore;
 var usageHourlyQueryCore = globalThis.__vibeusageUsageHourlyQueryCore;
 var usageRowCore = globalThis.__vibeusageUsageRowCore;
@@ -2479,8 +2490,8 @@ async function collectHourlyUsageRows({
   });
   return { error, rowCount };
 }
-if (!globalThis[CORE_KEY19]) {
-  Object.defineProperty(globalThis, CORE_KEY19, {
+if (!globalThis[CORE_KEY20]) {
+  Object.defineProperty(globalThis, CORE_KEY20, {
     value: {
       collectHourlyUsageRows
     },
