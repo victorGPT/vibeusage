@@ -1,10 +1,12 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { createTotals } = require("../insforge-src/shared/usage-rollup");
+require("../insforge-src/shared/runtime-primitives-core.mjs");
+require("../insforge-src/shared/usage-metrics-core.mjs");
 const {
+  createTotals,
   resolveBillableTotals,
   applyTotalsAndBillable,
-} = require("../insforge-src/shared/usage-aggregate");
+} = globalThis.__vibeusageUsageMetricsCore;
 
 test("resolveBillableTotals uses stored billable when present", () => {
   const row = {

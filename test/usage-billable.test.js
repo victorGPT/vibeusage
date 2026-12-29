@@ -1,7 +1,9 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 
-const { computeBillableTotalTokens } = require("../insforge-src/shared/usage-billable");
+require("../insforge-src/shared/runtime-primitives-core.mjs");
+require("../insforge-src/shared/usage-metrics-core.mjs");
+const { computeBillableTotalTokens } = globalThis.__vibeusageUsageMetricsCore;
 
 test("computeBillableTotalTokens applies source rules", () => {
   const totals = {

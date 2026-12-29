@@ -7,13 +7,6 @@ function read(relPath) {
   return fs.readFileSync(path.join(__dirname, "..", relPath), "utf8");
 }
 
-function stripModulePrelude(content) {
-  return content
-    .split("\n")
-    .filter((line) => !line.startsWith('require("./') && !line.startsWith('import "./'))
-    .join("\n");
-}
-
 test("copy registry runtime and tooling reuse the shared parser", () => {
   assert.match(read("dashboard/src/lib/copy.ts"), /src\/shared\/copy-registry\.cjs/);
   assert.match(read("scripts/validate-copy-registry.cjs"), /src\/shared\/copy-registry\.cjs/);
@@ -32,13 +25,7 @@ test("dashboard and cli API clients reuse the shared function contract", () => {
 });
 
 test("backend model semantics flow through a single shared core", () => {
-  assert.equal(
-    read("insforge-src/shared/usage-model-core.js"),
-    read("insforge-src/shared/usage-model-core.mjs"),
-  );
-  assert.match(read("insforge-src/shared/model.js"), /usage-model-core/);
-  assert.match(read("insforge-src/shared/model-identity.js"), /usage-model-core/);
-  assert.match(read("insforge-src/shared/model-alias-timeline.js"), /usage-model-core/);
+  assert.match(read("insforge-src/functions-esm/shared/model.js"), /shared\/usage-model-core\.mjs/);
   assert.match(
     read("insforge-src/functions-esm/shared/usage-summary-support.js"),
     /shared\/usage-model-core\.mjs/,
@@ -55,8 +42,8 @@ test("backend model semantics flow through a single shared core", () => {
     read("insforge-src/functions-esm/shared/usage-summary-support.js"),
     /resolveUsageTimelineContext = usageModelCore\.resolveUsageTimelineContext/,
   );
-  assert.match(read("insforge-src/shared/model-identity.js"), /resolveUsageFilterContext/);
-  assert.match(read("insforge-src/shared/model-identity.js"), /resolveUsageTimelineContext/);
+  assert.match(read("insforge-src/shared/usage-model-core.mjs"), /resolveUsageFilterContext/);
+  assert.match(read("insforge-src/shared/usage-model-core.mjs"), /resolveUsageTimelineContext/);
   assert.match(
     read("insforge-src/functions-esm/vibeusage-usage-summary.js"),
     /shared\/core\/usage-aggregate\.js/,
@@ -109,13 +96,13 @@ test("backend model semantics flow through a single shared core", () => {
     read("insforge-src/functions-esm/vibeusage-usage-heatmap.js"),
     /resolveUsageFilterContext/,
   );
-  assert.match(read("insforge-src/shared/usage-pricing-core.js"), /resolveUsageTimelineContext/);
+  assert.match(read("insforge-src/shared/usage-pricing-core.mjs"), /resolveUsageTimelineContext/);
   assert.match(
     read("insforge-src/functions-esm/vibeusage-usage-model-breakdown.js"),
     /resolveUsageTimelineContext/,
   );
-  assert.doesNotMatch(read("insforge-src/shared/usage-pricing-core.js"), /fetchAliasRows/);
-  assert.doesNotMatch(read("insforge-src/shared/usage-pricing-core.js"), /buildAliasTimeline/);
+  assert.doesNotMatch(read("insforge-src/shared/usage-pricing-core.mjs"), /fetchAliasRows/);
+  assert.doesNotMatch(read("insforge-src/shared/usage-pricing-core.mjs"), /buildAliasTimeline/);
   assert.doesNotMatch(
     read("insforge-src/functions-esm/vibeusage-usage-model-breakdown.js"),
     /fetchAliasRows/,
@@ -140,30 +127,9 @@ test("backend model semantics flow through a single shared core", () => {
 });
 
 test("backend pricing and usage metrics semantics flow through shared cores", () => {
-  assert.equal(
-    read("insforge-src/shared/runtime-primitives-core.js"),
-    read("insforge-src/shared/runtime-primitives-core.mjs"),
-  );
-  assert.equal(read("insforge-src/shared/env-core.js"), read("insforge-src/shared/env-core.mjs"));
-  assert.equal(
-    read("insforge-src/shared/pricing-core.js"),
-    read("insforge-src/shared/pricing-core.mjs"),
-  );
-  assert.equal(
-    read("insforge-src/shared/usage-metrics-core.js"),
-    read("insforge-src/shared/usage-metrics-core.mjs"),
-  );
-  assert.match(read("insforge-src/shared/numbers.js"), /runtime-primitives-core/);
-  assert.match(read("insforge-src/shared/source.js"), /runtime-primitives-core/);
   assert.match(read("insforge-src/functions-esm/shared/numbers.js"), /runtime-primitives-core\.mjs/);
   assert.match(read("insforge-src/functions-esm/shared/source.js"), /runtime-primitives-core\.mjs/);
-  assert.match(read("insforge-src/shared/env.js"), /env-core/);
   assert.match(read("insforge-src/functions-esm/shared/env.js"), /env-core\.mjs/);
-  assert.match(read("insforge-src/shared/pricing.js"), /pricing-core/);
-  assert.match(read("insforge-src/shared/usage-billable.js"), /usage-metrics-core/);
-  assert.match(read("insforge-src/shared/usage-aggregate.js"), /usage-metrics-core/);
-  assert.match(read("insforge-src/shared/usage-rollup.js"), /usage-metrics-core/);
-  assert.match(read("insforge-src/shared/core/usage-summary.js"), /usage-metrics-core/);
   assert.match(read("insforge-src/functions-esm/shared/pricing.js"), /shared\/pricing-core\.mjs/);
   assert.match(
     read("insforge-src/functions-esm/shared/usage-summary-support.js"),
@@ -172,14 +138,6 @@ test("backend pricing and usage metrics semantics flow through shared cores", ()
 });
 
 test("backend auth and public sharing semantics flow through shared cores", () => {
-  assert.equal(read("insforge-src/shared/auth-core.js"), read("insforge-src/shared/auth-core.mjs"));
-  assert.equal(
-    read("insforge-src/shared/public-sharing-core.js"),
-    read("insforge-src/shared/public-sharing-core.mjs"),
-  );
-  assert.match(read("insforge-src/shared/auth.js"), /auth-core/);
-  assert.match(read("insforge-src/shared/public-view.js"), /public-sharing-core/);
-  assert.match(read("insforge-src/shared/public-visibility.js"), /public-sharing-core/);
   assert.match(read("insforge-src/functions-esm/shared/auth.js"), /shared\/auth-core\.mjs/);
   assert.match(
     read("insforge-src/functions-esm/shared/public-view.js"),
@@ -192,50 +150,19 @@ test("backend auth and public sharing semantics flow through shared cores", () =
 });
 
 test("backend pro status and http helpers flow through shared cores", () => {
-  assert.equal(
-    read("insforge-src/shared/pro-status-core.js"),
-    read("insforge-src/shared/pro-status-core.mjs"),
-  );
-  assert.equal(read("insforge-src/shared/http-core.js"), read("insforge-src/shared/http-core.mjs"));
-  assert.match(read("insforge-src/shared/pro-status.js"), /pro-status-core/);
   assert.match(read("insforge-src/functions-esm/shared/pro-status.js"), /shared\/pro-status-core\.mjs/);
-  assert.match(read("insforge-src/shared/http.js"), /http-core/);
   assert.match(read("insforge-src/functions-esm/shared/http.js"), /shared\/http-core\.mjs/);
 });
 
 test("backend canary debug and crypto helpers flow through shared cores", () => {
-  assert.equal(
-    read("insforge-src/shared/canary-core.js"),
-    read("insforge-src/shared/canary-core.mjs"),
-  );
-  assert.equal(
-    read("insforge-src/shared/debug-core.js"),
-    read("insforge-src/shared/debug-core.mjs"),
-  );
-  assert.equal(
-    read("insforge-src/shared/crypto-core.js"),
-    read("insforge-src/shared/crypto-core.mjs"),
-  );
-  assert.match(read("insforge-src/shared/canary.js"), /canary-core/);
   assert.match(read("insforge-src/functions-esm/shared/canary.js"), /shared\/canary-core\.mjs/);
-  assert.match(read("insforge-src/shared/debug.js"), /debug-core/);
   assert.match(read("insforge-src/functions-esm/shared/debug.js"), /shared\/debug-core\.mjs/);
-  assert.match(read("insforge-src/shared/crypto.js"), /crypto-core/);
   assert.match(read("insforge-src/functions-esm/shared/crypto.js"), /shared\/crypto-core\.mjs/);
 });
 
 test("backend usage response assembly flows through a shared core", () => {
-  const stripUsageResponsePrelude = (content) =>
-    stripModulePrelude(content).replace(/^"use strict";\n/, "").replace(/^\s+/, "");
-  assert.equal(
-    stripUsageResponsePrelude(read("insforge-src/shared/usage-response-core.js")),
-    stripUsageResponsePrelude(read("insforge-src/shared/usage-response-core.mjs")),
-  );
-  assert.match(read("insforge-src/shared/usage-response-core.js"), /require\("\.\/debug-core"\)/);
-  assert.match(read("insforge-src/shared/usage-response-core.js"), /require\("\.\/http-core"\)/);
   assert.match(read("insforge-src/shared/usage-response-core.mjs"), /import "\.\/debug-core\.mjs"/);
   assert.match(read("insforge-src/shared/usage-response-core.mjs"), /import "\.\/http-core\.mjs"/);
-  assert.match(read("insforge-src/shared/core/usage-response.js"), /usage-response-core/);
   assert.match(
     read("insforge-src/functions-esm/shared/core/usage-response.js"),
     /shared\/usage-response-core\.mjs/,
@@ -309,17 +236,10 @@ test("usage endpoint preflight flows through a shared ESM helper", () => {
 });
 
 test("backend date and logging helpers flow through shared cores", () => {
-  assert.equal(read("insforge-src/shared/date-core.js"), read("insforge-src/shared/date-core.mjs"));
-  assert.equal(
-    read("insforge-src/shared/logging-core.js"),
-    read("insforge-src/shared/logging-core.mjs"),
-  );
-  assert.match(read("insforge-src/shared/date.js"), /date-core/);
   assert.match(read("insforge-src/functions-esm/shared/date.js"), /shared\/date-core\.mjs/);
-  assert.match(read("insforge-src/shared/date-core.js"), /function normalizeIso/);
-  assert.match(read("insforge-src/shared/date-core.js"), /function isWithinInterval/);
-  assert.match(read("insforge-src/shared/date-core.js"), /function resolveUsageDateRangeLocal/);
-  assert.match(read("insforge-src/shared/logging.js"), /logging-core/);
+  assert.match(read("insforge-src/shared/date-core.mjs"), /function normalizeIso/);
+  assert.match(read("insforge-src/shared/date-core.mjs"), /function isWithinInterval/);
+  assert.match(read("insforge-src/shared/date-core.mjs"), /function resolveUsageDateRangeLocal/);
   assert.match(read("insforge-src/functions-esm/shared/logging.js"), /shared\/logging-core\.mjs/);
   assert.match(read("insforge-src/functions-esm/vibeusage-usage-hourly.js"), /normalizeIso/);
   assert.match(read("insforge-src/functions-esm/shared/date.js"), /resolveUsageDateRangeLocal/);
@@ -377,48 +297,10 @@ test("backend date and logging helpers flow through shared cores", () => {
 });
 
 test("backend usage rollup and bucket helpers flow through shared cores", () => {
-  assert.equal(
-    read("insforge-src/shared/pagination-core.js"),
-    read("insforge-src/shared/pagination-core.mjs"),
-  );
-  assert.equal(
-    read("insforge-src/shared/usage-rollup-core.js"),
-    read("insforge-src/shared/usage-rollup-core.mjs"),
-  );
-  assert.equal(
-    read("insforge-src/shared/usage-daily-core.js"),
-    read("insforge-src/shared/usage-daily-core.mjs"),
-  );
-  assert.equal(
-    read("insforge-src/shared/usage-filter-core.js"),
-    read("insforge-src/shared/usage-filter-core.mjs"),
-  );
-  assert.equal(
-    read("insforge-src/shared/usage-monthly-core.js"),
-    read("insforge-src/shared/usage-monthly-core.mjs"),
-  );
-  assert.equal(
-    read("insforge-src/shared/usage-hourly-query-core.js"),
-    read("insforge-src/shared/usage-hourly-query-core.mjs"),
-  );
-  assert.equal(
-    stripModulePrelude(read("insforge-src/shared/usage-heatmap-core.js")),
-    stripModulePrelude(read("insforge-src/shared/usage-heatmap-core.mjs")),
-  );
-  assert.match(read("insforge-src/shared/pagination.js"), /pagination-core/);
-  assert.match(read("insforge-src/shared/usage-rollup.js"), /usage-rollup-core/);
-  assert.match(read("insforge-src/shared/core/usage-daily.js"), /usage-daily-core/);
-  assert.match(read("insforge-src/shared/core/usage-filter.js"), /usage-filter-core/);
-  assert.match(read("insforge-src/shared/core/usage-monthly.js"), /usage-monthly-core/);
-  assert.match(read("insforge-src/shared/db/usage-hourly.js"), /usage-hourly-query-core/);
-  assert.match(read("insforge-src/shared/db/usage-hourly.js"), /forEachHourlyUsagePage/);
-  assert.match(read("insforge-src/shared/usage-hourly-query-core.js"), /DETAILED_HOURLY_USAGE_SELECT/);
-  assert.match(read("insforge-src/shared/usage-hourly-query-core.js"), /AGGREGATE_HOURLY_USAGE_SELECT/);
-  assert.match(read("insforge-src/shared/db/usage-hourly.js"), /DETAILED_HOURLY_USAGE_SELECT/);
-  assert.match(read("insforge-src/shared/db/usage-hourly.js"), /AGGREGATE_HOURLY_USAGE_SELECT/);
-  assert.match(read("insforge-src/shared/usage-heatmap-core.js"), /require\("\.\/date-core"\)/);
+  assert.match(read("insforge-src/shared/usage-hourly-query-core.mjs"), /DETAILED_HOURLY_USAGE_SELECT/);
+  assert.match(read("insforge-src/shared/usage-hourly-query-core.mjs"), /AGGREGATE_HOURLY_USAGE_SELECT/);
   assert.match(read("insforge-src/shared/usage-heatmap-core.mjs"), /import "\.\/date-core\.mjs"/);
-  assert.match(read("insforge-src/shared/usage-heatmap-core.js"), /resolveUsageHeatmapRequestContext/);
+  assert.match(read("insforge-src/shared/usage-heatmap-core.mjs"), /resolveUsageHeatmapRequestContext/);
   assert.match(
     read("insforge-src/functions-esm/shared/core/usage-heatmap.js"),
     /shared\/usage-heatmap-core\.mjs/,
@@ -459,17 +341,11 @@ test("backend usage rollup and bucket helpers flow through shared cores", () => 
     read("insforge-src/functions-esm/shared/db/usage-hourly.js"),
     /shared\/usage-hourly-query-core\.mjs/,
   );
-  assert.match(read("insforge-src/shared/usage-filter-core.js"), /matchesCanonicalModelAtDate/);
-  assert.match(read("insforge-src/shared/usage-monthly-core.js"), /usageRow\?\.date/);
-  assert.match(read("insforge-src/shared/usage-monthly-core.js"), /usageRow\?\.billable/);
+  assert.match(read("insforge-src/shared/usage-filter-core.mjs"), /matchesCanonicalModelAtDate/);
+  assert.match(read("insforge-src/shared/usage-monthly-core.mjs"), /usageRow\?\.date/);
+  assert.match(read("insforge-src/shared/usage-monthly-core.mjs"), /usageRow\?\.billable/);
   assert.match(read("insforge-src/functions-esm/vibeusage-usage-summary.js"), /shouldIncludeUsageRow/);
-  assert.match(read("insforge-src/shared/usage-hourly-query-core.js"), /forEachHourlyUsagePage/);
-  assert.equal(
-    stripModulePrelude(read("insforge-src/shared/usage-hourly-core.js")),
-    stripModulePrelude(read("insforge-src/shared/usage-hourly-core.mjs")),
-  );
-  assert.match(read("insforge-src/shared/usage-hourly-core.js"), /require\(\"\.\/runtime-primitives-core\"\)/);
-  assert.match(read("insforge-src/shared/usage-hourly-core.js"), /require\(\"\.\/usage-metrics-core\"\)/);
+  assert.match(read("insforge-src/shared/usage-hourly-query-core.mjs"), /forEachHourlyUsagePage/);
   assert.match(read("insforge-src/shared/usage-hourly-core.mjs"), /import \"\.\/runtime-primitives-core\.mjs\"/);
   assert.match(read("insforge-src/shared/usage-hourly-core.mjs"), /import \"\.\/usage-metrics-core\.mjs\"/);
   assert.match(read("insforge-src/functions-esm/vibeusage-usage-summary.js"), /forEachHourlyUsagePage/);
@@ -510,7 +386,7 @@ test("backend usage rollup and bucket helpers flow through shared cores", () => 
     read("insforge-src/functions-esm/shared/core/usage-hourly.js"),
     /collectHourlyUsageBuckets/,
   );
-  assert.match(read("insforge-src/shared/usage-pricing-core.js"), /buildUsageTotalsPayload/);
+  assert.match(read("insforge-src/shared/usage-pricing-core.mjs"), /buildUsageTotalsPayload/);
   assert.match(read("insforge-src/functions-esm/vibeusage-usage-daily.js"), /buildUsageBucketPayload/);
   assert.match(read("insforge-src/functions-esm/vibeusage-usage-monthly.js"), /buildUsageBucketPayload/);
   assert.doesNotMatch(read("insforge-src/functions-esm/shared/usage-summary-support.js"), /pagination-core/);
@@ -567,19 +443,10 @@ test("backend usage rollup and bucket helpers flow through shared cores", () => 
   assert.doesNotMatch(read("insforge-src/functions-esm/vibeusage-usage-hourly.js"), /isUtcTimeZone/);
   assert.doesNotMatch(read("insforge-src/functions-esm/vibeusage-usage-daily.js"), /bucket\.total\.toString\(\)/);
   assert.doesNotMatch(read("insforge-src/functions-esm/vibeusage-usage-monthly.js"), /bucket\.total\.toString\(\)/);
-  assert.doesNotMatch(read("insforge-src/shared/usage-hourly-core.js"), /bucket\.total\.toString\(\)/);
+  assert.doesNotMatch(read("insforge-src/shared/usage-hourly-core.mjs"), /bucket\.total\.toString\(\)/);
 });
 
 test("backend leaderboard and user identity semantics flow through shared cores", () => {
-  assert.equal(
-    read("insforge-src/shared/user-identity-core.js"),
-    read("insforge-src/shared/user-identity-core.mjs"),
-  );
-  assert.equal(
-    read("insforge-src/shared/leaderboard-core.js"),
-    read("insforge-src/shared/leaderboard-core.mjs"),
-  );
-  assert.match(read("insforge-src/shared/user-identity.js"), /user-identity-core/);
   assert.match(read("insforge-src/functions-esm/shared/user-identity.js"), /resolveUserIdentity/);
   assert.match(
     read("insforge-src/functions-esm/vibeusage-leaderboard-refresh.js"),
@@ -624,9 +491,7 @@ test("opencode local accounting entrypoints remain sqlite-only", () => {
 });
 
 test("backend usage pricing semantics flow through shared cores", () => {
-  const usagePricingCoreJs = read("insforge-src/shared/usage-pricing-core.js");
   const usagePricingCoreMjs = read("insforge-src/shared/usage-pricing-core.mjs");
-  assert.equal(stripModulePrelude(usagePricingCoreJs), stripModulePrelude(usagePricingCoreMjs));
   for (const dependency of [
     "runtime-primitives-core",
     "usage-model-core",
@@ -636,7 +501,6 @@ test("backend usage pricing semantics flow through shared cores", () => {
     "pricing-core",
     "usage-metrics-core",
   ]) {
-    assert.match(usagePricingCoreJs, new RegExp(`require\\(\\\"\\./${dependency}\\\"\\)`));
     assert.match(
       usagePricingCoreMjs,
       new RegExp(`import \\\"\\./${dependency}\\.mjs\\\"`),
@@ -650,17 +514,17 @@ test("backend usage pricing semantics flow through shared cores", () => {
     read("insforge-src/functions-esm/vibeusage-usage-model-breakdown.js"),
     /shared\/usage-pricing-core\.mjs/,
   );
-  assert.match(read("insforge-src/shared/usage-pricing-core.js"), /createAggregateUsageState/);
-  assert.match(read("insforge-src/shared/usage-pricing-core.js"), /accumulateAggregateUsageRow/);
-  assert.match(read("insforge-src/shared/usage-pricing-core.js"), /createRollingUsageState/);
-  assert.match(read("insforge-src/shared/usage-pricing-core.js"), /accumulateRollingUsageRow/);
-  assert.match(read("insforge-src/shared/usage-pricing-core.js"), /buildRollingUsagePayload/);
-  assert.match(read("insforge-src/shared/usage-pricing-core.js"), /buildAggregateUsagePayload/);
-  assert.match(read("insforge-src/shared/usage-pricing-core.js"), /resolveAggregateUsagePayload/);
-  assert.match(read("insforge-src/shared/usage-pricing-core.js"), /createModelBreakdownState/);
-  assert.match(read("insforge-src/shared/usage-pricing-core.js"), /accumulateModelBreakdownRow/);
-  assert.match(read("insforge-src/shared/usage-pricing-core.js"), /attributeModelBreakdownBucketCost/);
-  assert.match(read("insforge-src/shared/usage-pricing-core.js"), /buildModelBreakdownSources/);
+  assert.match(read("insforge-src/shared/usage-pricing-core.mjs"), /createAggregateUsageState/);
+  assert.match(read("insforge-src/shared/usage-pricing-core.mjs"), /accumulateAggregateUsageRow/);
+  assert.match(read("insforge-src/shared/usage-pricing-core.mjs"), /createRollingUsageState/);
+  assert.match(read("insforge-src/shared/usage-pricing-core.mjs"), /accumulateRollingUsageRow/);
+  assert.match(read("insforge-src/shared/usage-pricing-core.mjs"), /buildRollingUsagePayload/);
+  assert.match(read("insforge-src/shared/usage-pricing-core.mjs"), /buildAggregateUsagePayload/);
+  assert.match(read("insforge-src/shared/usage-pricing-core.mjs"), /resolveAggregateUsagePayload/);
+  assert.match(read("insforge-src/shared/usage-pricing-core.mjs"), /createModelBreakdownState/);
+  assert.match(read("insforge-src/shared/usage-pricing-core.mjs"), /accumulateModelBreakdownRow/);
+  assert.match(read("insforge-src/shared/usage-pricing-core.mjs"), /attributeModelBreakdownBucketCost/);
+  assert.match(read("insforge-src/shared/usage-pricing-core.mjs"), /buildModelBreakdownSources/);
   assert.match(
     read("insforge-src/functions-esm/vibeusage-usage-summary.js"),
     /accumulateRollingUsageRow/,
@@ -685,7 +549,7 @@ test("backend usage pricing semantics flow through shared cores", () => {
     read("insforge-src/functions-esm/vibeusage-usage-model-breakdown.js"),
     /buildModelBreakdownSources/,
   );
-  assert.doesNotMatch(read("insforge-src/shared/usage-pricing-core.js"), /collectAggregateUsageRange/);
+  assert.doesNotMatch(read("insforge-src/shared/usage-pricing-core.mjs"), /collectAggregateUsageRange/);
   assert.doesNotMatch(read("insforge-src/functions-esm/vibeusage-usage-summary.js"), /applyTotalsAndBillable/);
   assert.doesNotMatch(read("insforge-src/functions-esm/vibeusage-usage-summary.js"), /const sumHourlyRange = async/);
   assert.doesNotMatch(read("insforge-src/functions-esm/vibeusage-usage-summary.js"), /accumulateAggregateUsageRow/);
@@ -767,62 +631,40 @@ test("backend aggregate usage endpoint orchestration flows through shared ESM he
 });
 
 test("backend aggregate usage collection semantics flow through dedicated shared core", () => {
-  const aggregateCollectorCoreJs = read("insforge-src/shared/usage-aggregate-collector-core.js");
   const aggregateCollectorCoreMjs = read("insforge-src/shared/usage-aggregate-collector-core.mjs");
-  assert.equal(
-    stripModulePrelude(aggregateCollectorCoreJs),
-    stripModulePrelude(aggregateCollectorCoreMjs),
-  );
   for (const dependency of [
     "usage-filter-core",
     "usage-pricing-core",
     "usage-hourly-query-core",
   ]) {
-    assert.match(aggregateCollectorCoreJs, new RegExp(`require\\(\\\"\\./${dependency}\\\"\\)`));
     assert.match(
       aggregateCollectorCoreMjs,
       new RegExp(`import \\\"\\./${dependency}\\.mjs\\\"`),
     );
   }
   assert.match(
-    read("insforge-src/shared/core/usage-aggregate-collector.js"),
-    /usage-aggregate-collector-core/,
-  );
-  assert.match(
     read("insforge-src/functions-esm/shared/core/usage-aggregate-collector.js"),
     /shared\/usage-aggregate-collector-core\.mjs/,
   );
-  assert.match(aggregateCollectorCoreJs, /collectAggregateUsageRange/);
-  assert.match(aggregateCollectorCoreJs, /shouldAccumulateRow/);
-  assert.match(aggregateCollectorCoreJs, /onAccumulatedRow/);
-  assert.match(aggregateCollectorCoreJs, /DETAILED_HOURLY_USAGE_SELECT/);
+  assert.match(aggregateCollectorCoreMjs, /collectAggregateUsageRange/);
+  assert.match(aggregateCollectorCoreMjs, /shouldAccumulateRow/);
+  assert.match(aggregateCollectorCoreMjs, /onAccumulatedRow/);
+  assert.match(aggregateCollectorCoreMjs, /DETAILED_HOURLY_USAGE_SELECT/);
 });
 
 test("backend aggregate usage request semantics flow through dedicated shared core", () => {
-  const aggregateRequestCoreJs = read("insforge-src/shared/usage-aggregate-request-core.js");
   const aggregateRequestCoreMjs = read("insforge-src/shared/usage-aggregate-request-core.mjs");
-  const stripAggregateRequestPrelude = (content) =>
-    stripModulePrelude(content).replace(/^"use strict";\n/, "").replace(/^\s+/, "");
-  assert.equal(
-    stripAggregateRequestPrelude(aggregateRequestCoreJs),
-    stripAggregateRequestPrelude(aggregateRequestCoreMjs),
-  );
   for (const dependency of ["usage-range-request-core", "usage-filter-request-core"]) {
-    assert.match(aggregateRequestCoreJs, new RegExp(`require\\(\\\"\\./${dependency}\\\"\\)`));
     assert.match(aggregateRequestCoreMjs, new RegExp(`import \\\"\\./${dependency}\\.mjs\\\"`));
   }
-  assert.match(
-    read("insforge-src/shared/core/usage-aggregate-request.js"),
-    /usage-aggregate-request-core/,
-  );
   assert.match(
     read("insforge-src/functions-esm/shared/core/usage-aggregate-request.js"),
     /shared\/usage-aggregate-request-core\.mjs/,
   );
-  assert.match(aggregateRequestCoreJs, /resolveAggregateUsageRequestContext/);
-  assert.match(aggregateRequestCoreJs, /resolveUsageRangeRequestContext/);
-  assert.match(aggregateRequestCoreJs, /resolveUsageFilterRequestSnapshot/);
-  assert.doesNotMatch(aggregateRequestCoreJs, /resolveUsageDateRangeLocal/);
+  assert.match(aggregateRequestCoreMjs, /resolveAggregateUsageRequestContext/);
+  assert.match(aggregateRequestCoreMjs, /resolveUsageRangeRequestContext/);
+  assert.match(aggregateRequestCoreMjs, /resolveUsageFilterRequestSnapshot/);
+  assert.doesNotMatch(aggregateRequestCoreMjs, /resolveUsageDateRangeLocal/);
   assert.doesNotMatch(read("insforge-src/functions-esm/vibeusage-usage-summary.js"), /getSourceParam/);
   assert.doesNotMatch(read("insforge-src/functions-esm/vibeusage-usage-summary.js"), /getModelParam/);
   assert.doesNotMatch(
@@ -853,23 +695,17 @@ test("backend aggregate usage request semantics flow through dedicated shared co
 });
 
 test("backend usage range request semantics flow through dedicated shared core", () => {
-  const rangeRequestCoreJs = read("insforge-src/shared/usage-range-request-core.js");
   const rangeRequestCoreMjs = read("insforge-src/shared/usage-range-request-core.mjs");
-  const stripRangeRequestPrelude = (content) =>
-    stripModulePrelude(content).replace(/^"use strict";\n/, "").replace(/^\s+/, "");
-  assert.equal(stripRangeRequestPrelude(rangeRequestCoreJs), stripRangeRequestPrelude(rangeRequestCoreMjs));
   for (const dependency of ["date-core", "runtime-primitives-core"]) {
-    assert.match(rangeRequestCoreJs, new RegExp(`require\\(\\\"\\./${dependency}\\\"\\)`));
     assert.match(rangeRequestCoreMjs, new RegExp(`import \\\"\\./${dependency}\\.mjs\\\"`));
   }
-  assert.match(read("insforge-src/shared/core/usage-range-request.js"), /usage-range-request-core/);
   assert.match(
     read("insforge-src/functions-esm/shared/core/usage-range-request.js"),
     /shared\/usage-range-request-core\.mjs/,
   );
-  assert.match(rangeRequestCoreJs, /resolveUsageRangeRequestContext/);
-  assert.match(rangeRequestCoreJs, /getSourceParam/);
-  assert.match(rangeRequestCoreJs, /resolveUsageDateRangeLocal/);
+  assert.match(rangeRequestCoreMjs, /resolveUsageRangeRequestContext/);
+  assert.match(rangeRequestCoreMjs, /getSourceParam/);
+  assert.match(rangeRequestCoreMjs, /resolveUsageDateRangeLocal/);
   assert.match(
     read("insforge-src/functions-esm/vibeusage-usage-model-breakdown.js"),
     /shared\/core\/usage-range-request\.js/,
@@ -885,27 +721,18 @@ test("backend usage range request semantics flow through dedicated shared core",
 });
 
 test("backend usage filter request semantics flow through dedicated shared core", () => {
-  const filterRequestCoreJs = read("insforge-src/shared/usage-filter-request-core.js");
   const filterRequestCoreMjs = read("insforge-src/shared/usage-filter-request-core.mjs");
-  const stripFilterRequestPrelude = (content) =>
-    stripModulePrelude(content).replace(/^"use strict";\n/, "").replace(/^\s+/, "");
-  assert.equal(
-    stripFilterRequestPrelude(filterRequestCoreJs),
-    stripFilterRequestPrelude(filterRequestCoreMjs),
-  );
   for (const dependency of ["runtime-primitives-core", "usage-model-core"]) {
-    assert.match(filterRequestCoreJs, new RegExp(`require\\(\\\"\\./${dependency}\\\"\\)`));
     assert.match(filterRequestCoreMjs, new RegExp(`import \\\"\\./${dependency}\\.mjs\\\"`));
   }
-  assert.match(read("insforge-src/shared/core/usage-filter-request.js"), /usage-filter-request-core/);
   assert.match(
     read("insforge-src/functions-esm/shared/core/usage-filter-request.js"),
     /shared\/usage-filter-request-core\.mjs/,
   );
-  assert.match(filterRequestCoreJs, /resolveUsageFilterRequestParams/);
-  assert.match(filterRequestCoreJs, /resolveUsageModelRequestParams/);
-  assert.match(filterRequestCoreJs, /resolveUsageFilterRequestContext/);
-  assert.match(filterRequestCoreJs, /resolveUsageFilterRequestSnapshot/);
+  assert.match(filterRequestCoreMjs, /resolveUsageFilterRequestParams/);
+  assert.match(filterRequestCoreMjs, /resolveUsageModelRequestParams/);
+  assert.match(filterRequestCoreMjs, /resolveUsageFilterRequestContext/);
+  assert.match(filterRequestCoreMjs, /resolveUsageFilterRequestSnapshot/);
   assert.match(
     read("insforge-src/functions-esm/vibeusage-usage-monthly.js"),
     /shared\/core\/usage-filter-request\.js/,
@@ -963,23 +790,13 @@ test("backend usage filter request semantics flow through dedicated shared core"
 });
 
 test("backend hourly usage row semantics flow through shared core", () => {
-  const usageRowCoreJs = read("insforge-src/shared/usage-row-core.js");
   const usageRowCoreMjs = read("insforge-src/shared/usage-row-core.mjs");
-  const usageRowCollectorCoreJs = read("insforge-src/shared/usage-row-collector-core.js");
   const usageRowCollectorCoreMjs = read("insforge-src/shared/usage-row-collector-core.mjs");
-  assert.equal(stripModulePrelude(usageRowCoreJs), stripModulePrelude(usageRowCoreMjs));
-  const stripUsageRowCollectorPrelude = (content) =>
-    stripModulePrelude(content).replace(/^"use strict";\n/, "").replace(/^\s+/, "");
-  assert.equal(
-    stripUsageRowCollectorPrelude(usageRowCollectorCoreJs),
-    stripUsageRowCollectorPrelude(usageRowCollectorCoreMjs),
-  );
   for (const dependency of [
     "runtime-primitives-core",
     "usage-model-core",
     "usage-metrics-core",
   ]) {
-    assert.match(usageRowCoreJs, new RegExp(`require\\(\\\"\\./${dependency}\\\"\\)`));
     assert.match(usageRowCoreMjs, new RegExp(`import \\\"\\./${dependency}\\.mjs\\\"`));
   }
   for (const dependency of [
@@ -990,10 +807,8 @@ test("backend hourly usage row semantics flow through shared core", () => {
     "usage-hourly-query-core",
     "usage-row-core",
   ]) {
-    assert.match(usageRowCollectorCoreJs, new RegExp(`require\\(\\\"\\./${dependency}\\\"\\)`));
     assert.match(usageRowCollectorCoreMjs, new RegExp(`import \\\"\\./${dependency}\\.mjs\\\"`));
   }
-  assert.match(read("insforge-src/shared/core/usage-row-collector.js"), /usage-row-collector-core/);
   assert.match(
     read("insforge-src/functions-esm/shared/core/usage-row-collector.js"),
     /shared\/usage-row-collector-core\.mjs/,
@@ -1006,7 +821,7 @@ test("backend hourly usage row semantics flow through shared core", () => {
     read("insforge-src/functions-esm/shared/usage-summary-support.js"),
     /resolveHourlyUsageRowState = usageRowCore\.resolveHourlyUsageRowState/,
   );
-  assert.match(read("insforge-src/shared/usage-pricing-core.js"), /resolveHourlyUsageRowState/);
+  assert.match(read("insforge-src/shared/usage-pricing-core.mjs"), /resolveHourlyUsageRowState/);
   assert.match(
     read("insforge-src/functions-esm/shared/core/usage-filtered-rows.js"),
     /from "\.\/usage-row-collector\.js"/,
@@ -1031,7 +846,7 @@ test("backend hourly usage row semantics flow through shared core", () => {
     read("insforge-src/functions-esm/vibeusage-usage-model-breakdown.js"),
     /shared\/core\/usage-filtered-rows\.js/,
   );
-  assert.match(usageRowCollectorCoreJs, /DETAILED_HOURLY_USAGE_SELECT/);
+  assert.match(usageRowCollectorCoreMjs, /DETAILED_HOURLY_USAGE_SELECT/);
   assert.match(read("insforge-src/functions-esm/vibeusage-usage-summary.js"), /DETAILED_HOURLY_USAGE_SELECT/);
   assert.match(read("insforge-src/functions-esm/vibeusage-usage-monthly.js"), /collectFilteredUsageRows/);
   assert.match(
@@ -1093,14 +908,9 @@ test("backend hourly usage row semantics flow through shared core", () => {
 });
 
 test("backend project usage summary semantics flow through shared core", () => {
-  const projectUsageCoreJs = read("insforge-src/shared/project-usage-core.js");
   const projectUsageCoreMjs = read("insforge-src/shared/project-usage-core.mjs");
-  assert.equal(stripModulePrelude(projectUsageCoreJs), stripModulePrelude(projectUsageCoreMjs));
-  assert.match(projectUsageCoreJs, /require\("\.\/runtime-primitives-core"\)/);
-  assert.match(projectUsageCoreJs, /require\("\.\/canary-core"\)/);
   assert.match(projectUsageCoreMjs, /import "\.\/runtime-primitives-core\.mjs"/);
   assert.match(projectUsageCoreMjs, /import "\.\/canary-core\.mjs"/);
-  assert.match(read("insforge-src/shared/project-usage.js"), /project-usage-core/);
   assert.match(
     read("insforge-src/functions-esm/shared/project-usage.js"),
     /shared\/project-usage-core\.mjs/,
@@ -1121,8 +931,8 @@ test("backend project usage summary semantics flow through shared core", () => {
     read("insforge-src/functions-esm/vibeusage-project-usage-summary.js"),
     /aggregateProjectUsageRows/,
   );
-  assert.match(projectUsageCoreJs, /buildProjectUsageAggregateQuery/);
-  assert.match(projectUsageCoreJs, /buildProjectUsageFallbackQuery/);
+  assert.match(projectUsageCoreMjs, /buildProjectUsageAggregateQuery/);
+  assert.match(projectUsageCoreMjs, /buildProjectUsageFallbackQuery/);
   assert.match(
     read("insforge-src/functions-esm/vibeusage-project-usage-summary.js"),
     /buildProjectUsageAggregateQuery/,

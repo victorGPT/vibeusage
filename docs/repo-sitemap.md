@@ -22,7 +22,7 @@ This document is the single source of truth for repository navigation. Use it to
 - `insforge-src/functions-esm/`
   - Authoritative source for all live `vibeusage-*` InsForge edge functions.
 - `insforge-src/shared/`
-  - Shared backend helpers; ESM authoring helpers live in `*.mjs`.
+  - Shared backend cores, `*.mjs` only. Each module has one implementation, the one bundled into `insforge-functions/`; tests and scripts load that same file. `test/insforge-shared-single-source.test.js` fails on a same-name `.js`/`.mjs` twin.
 - `insforge-src/functions/`
   - Retired legacy CommonJS path. Do not use for authoring, tests, or deploy decisions.
 - `insforge-functions/`
@@ -126,9 +126,7 @@ This document is the single source of truth for repository navigation. Use it to
 - Retired path:
   - `insforge-src/functions/`
 - Usage response contract hotspots:
-  - `insforge-src/shared/usage-pricing-core.js`
   - `insforge-src/shared/usage-pricing-core.mjs`
-  - `insforge-src/shared/usage-metrics-core.js`
   - `insforge-src/shared/usage-metrics-core.mjs`
 - Leaderboard data-source contract:
   - `insforge-src/functions-esm/vibeusage-leaderboard.js` and `insforge-src/functions-esm/vibeusage-leaderboard-profile.js` read only `vibeusage_leaderboard_snapshots`.

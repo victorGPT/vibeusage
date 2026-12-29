@@ -3,10 +3,14 @@
 
 const assert = require("node:assert/strict");
 
+require("../../insforge-src/shared/runtime-primitives-core.mjs");
+require("../../insforge-src/shared/usage-model-core.mjs");
+require("../../insforge-src/shared/env-core.mjs");
+require("../../insforge-src/shared/pricing-core.mjs");
 const {
   getDefaultPricingProfile,
   resolvePricingProfile,
-} = require("../../insforge-src/shared/pricing");
+} = globalThis.__vibeusagePricingCore;
 
 class DatabaseStub {
   constructor(rows = []) {
