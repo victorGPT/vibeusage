@@ -4,16 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-29
+
+After upgrading, run `npx --yes vibeusage@0.8.3 init` once. Background syncs run from a local copy of the CLI that only `init` refreshes.
+
 ### Fixed
 
-- **`sync --rebuild` no longer erases usage whose logs are gone.** It used to upload zeros for every hour it could not re-read, so deleted logs, a partly deleted log or an unreadable OpenCode database wiped that history in the cloud. An hour is now replaced only if the logs behind it are complete or the re-read total is at least as high; otherwise the previous total stays, per project too. A missing Codex, Every Code, Claude Code, Kimi, Pi or Antigravity log only holds back the hours between its first and last usage, so overcounts elsewhere are still corrected. The command prints how many hours it kept. With complete logs, a rebuild still corrects overcounts and clears buckets of renamed models.
-- **An interrupted `sync --rebuild` is finished by the next sync** from the untouched previous totals.
+- **`sync --rebuild` no longer erases usage whose logs are gone.** It used to upload zeros for every hour it could not re-read, so deleted logs, a partly deleted log or an unreadable OpenCode database wiped that history in the cloud. An hour is now replaced only if the logs behind it are complete or the re-read total is at least as high; otherwise the previous total stays, per project too. A missing Codex, Every Code, Claude Code, Kimi, Pi or Antigravity log only holds back the hours between its first and last usage, so overcounts elsewhere are still corrected. The command prints how many hours it kept. With complete logs, a rebuild still corrects overcounts and clears buckets of renamed models. (#268, #269)
+- **An interrupted `sync --rebuild` is finished by the next sync** from the untouched previous totals. (#268)
 - **`init` recognizes an installed Claude Code plugin** instead of reporting it as skipped; `status`, `diagnostics` and `uninstall` do too. (#267)
 - **`init` tells you how to finish the OpenClaw setup** when OpenClaw wants you to confirm the plugin source: it prints the exact command to copy. Run it, then run `init` again. (#267)
 
 ### Added
 
-- **`sync --rebuild <source> --allow-data-loss`** counts only the logs that still exist and discards the rest.
+- **`sync --rebuild <source> --allow-data-loss`** counts only the logs that still exist and discards the rest. (#268)
 
 ### Known limitations
 
