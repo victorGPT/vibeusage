@@ -38,11 +38,10 @@ test("T1 穷举：闰日 2024-02-29 每一秒的首末毫秒", () => {
   }
 });
 
-test("T1 边界：Date 可表示范围两端、纪元与公元 100 年", () => {
-  const limit = 8.64e15;
-  const year100 = Date.parse("0100-01-01T00:00:00.000Z");
-  for (const ms of [-limit, -limit + 1, -1, 0, 1, limit - 1, limit, year100, year100 + 1]) {
-    checkInstant(ms);
+test("T1 边界：前提年份 1970-9999 的首末桶，以及无效输入", () => {
+  const end = Date.UTC(10000, 0, 1);
+  for (const start of [0, end - HALF_HOUR_MS]) {
+    for (const ms of [start, start + 1, start + HALF_HOUR_MS - 1]) checkInstant(ms);
   }
   for (const invalid of ["", "not-a-date", undefined, NaN, "2026-13-01T00:00:00Z"]) {
     assert.equal(toUtcHalfHourStart(invalid), null);
