@@ -434,6 +434,20 @@
   }
 }
 
+/* On a narrow desktop row, five equal keys are wider than their columns, so they too size to their
+ * names and fill the span. */
+@media (min-width: 761px) and (max-width: 1199px) {
+  [data-skin="hardware"] [data-vu1="segment"]:has([data-kit="segment"]:nth-of-type(5)) [data-kit="segmented"]:not(#_) {
+    width: 100%;
+    grid-auto-columns: auto;
+  }
+  [data-skin="hardware"] [data-vu1="segment"]:has([data-kit="segment"]:nth-of-type(5)) [data-kit="segment"]:not(#_):not(#_):not(#_) {
+    min-width: 0;
+    padding: 0 var(--spacing-s1);
+    letter-spacing: 0.08em;
+  }
+}
+
 /* Print is flat. The kit engraves every letter with a white shadow that fuzzes small gray type;
  * only the Landing hero title keeps it (landing.css). */
 [data-skin="hardware"]:not(#_),

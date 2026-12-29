@@ -9,11 +9,11 @@ import { MyRankLcd } from "../vu1/MyRankLcd";
 import { Pager } from "../vu1/Pager";
 import { RankScreen } from "../vu1/RankScreen";
 import { Segment, SourceSegment } from "../vu1/SourceSegment";
-import { periodOptions, pointLabel } from "../vu1/labels";
+import { leaderboardPeriodOptions, periodOptions, pointLabel } from "../vu1/labels";
 import { StateScreen } from "../vu1/StateScreen";
 import { StatMinis } from "../vu1/StatMinis";
 import { TopBar } from "../vu1/TopBar";
-import type { DailyRow, Heatmap, LeaderboardEntry, ModelBreakdown, UsagePeriod } from "../vu1/types";
+import type { DailyRow, Heatmap, LeaderboardEntry, LeaderboardPeriod, ModelBreakdown, UsagePeriod } from "../vu1/types";
 import { UpgradeToast } from "../vu1/UpgradeToast";
 import { UsageScreen } from "../vu1/UsageScreen";
 
@@ -86,15 +86,15 @@ const ME = ENTRIES[HANDLES.indexOf("ada")];
 
 const SOURCES = ["all", "claude", "codex", "gemini", "other"];
 const SCALE: Record<string, number> = { all: 1, claude: 0.62, codex: 0.27, gemini: 0.08, other: 0.03 };
-const PERIOD_SCALE: Record<UsagePeriod, number> = { day: 0.15, week: 1, month: 4.4, total: 23.6 };
-const BOARDS = periodOptions().filter((option) => option.value !== "day");
+const PERIOD_SCALE: Record<UsagePeriod, number> = { day: 0.15, week: 1, month: 4.4, year: 12.5, total: 23.6 };
+const BOARDS = leaderboardPeriodOptions();
 const HREFS = { home: "#landing", dashboard: "#dashboard", leaderboard: "#leaderboard" };
 
 export function BlocksVu1() {
   const [period, setPeriod] = useState("week" as UsagePeriod);
   const [source, setSource] = useState("all");
   const [page, setPage] = useState(3);
-  const [board, setBoard] = useState("week" as UsagePeriod);
+  const [board, setBoard] = useState("week" as LeaderboardPeriod);
   const [signedIn, setSignedIn] = useState(true);
   const k = SCALE[source] * PERIOD_SCALE[period];
   const totals = { total_tokens: 412e6 * k, total_cost_usd: 648.3 * k };

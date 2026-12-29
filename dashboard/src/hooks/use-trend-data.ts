@@ -7,7 +7,8 @@ import { getLocalDayKey, getTimeZoneCacheKey } from "../lib/timezone";
 import { getUsageDaily, getUsageHourly, getUsageMonthly } from "../lib/vibeusage-api";
 import { useDashboardResource } from "./use-dashboard-resource";
 
-const DEFAULT_MONTHS = 24;
+// Periods drawn by month, and how many months end at `to`.
+const MONTHS: Record<string, number> = { year: 12, total: 24 };
 type AnyRecord = Record<string, any>;
 
 export function useTrendData({
@@ -17,7 +18,6 @@ export function useTrendData({
   period,
   from,
   to,
-  months = DEFAULT_MONTHS,
   cacheKey,
   timeZone,
   tzOffsetMinutes,
@@ -25,7 +25,8 @@ export function useTrendData({
 }: any = {}) {
   const mockEnabled = isMockEnabled();
   const cacheAllowed = !guestAllowed;
-  const mode = period === "day" ? "hourly" : period === "total" ? "monthly" : "daily";
+  const months = MONTHS[period];
+  const mode = period === "day" ? "hourly" : months ? "monthly" : "daily";
   const zone = getTimeZoneCacheKey({ timeZone, offsetMinutes: tzOffsetMinutes });
 
   const { data, ...status } = useDashboardResource<{ rows: any[]; from: any; to: any }>({

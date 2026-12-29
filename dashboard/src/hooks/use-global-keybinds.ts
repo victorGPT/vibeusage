@@ -4,7 +4,7 @@ import { useEffect } from "react";
 // All bindings are single-key, fire on keydown when no input is focused.
 
 export interface GlobalKeybindHandlers {
-  onTogglePeriod?: (next: "day" | "week" | "month" | "total") => void;
+  onTogglePeriod?: (next: "day" | "week" | "month" | "year" | "total") => void;
   onRefresh?: () => void;
   onShare?: () => void;
   onToggleCheatsheet?: () => void;
@@ -64,6 +64,11 @@ export function useGlobalKeybinds(handlers: GlobalKeybindHandlers): void {
         case "M":
           event.preventDefault();
           onTogglePeriod?.("month");
+          return;
+        case "y":
+        case "Y":
+          event.preventDefault();
+          onTogglePeriod?.("year");
           return;
         case "t":
         case "T":

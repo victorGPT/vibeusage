@@ -80,6 +80,11 @@ export function getRangeForPeriod(
     return { from: formatDateUTC(fromDate), to: formatDateUTC(toDate) };
   }
 
+  if (period === "year") {
+    const year = to.slice(0, 4);
+    return { from: `${year}-01-01`, to: `${year}-12-31` };
+  }
+
   // "total": last 24 months (local month window).
   if (period === "total") {
     const start = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 23, 1));

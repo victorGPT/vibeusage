@@ -165,10 +165,16 @@ function formatMonthKey(date: Date) {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
+function getMockToday() {
+  return parseUtcDate(formatDateLocal(getMockNow() || new Date())) || new Date();
+}
+
+// Like the backend, there is no usage after today, even when the range runs to the end of the period.
 function buildDailyRows({ from, to, seed }: AnyRecord) {
-  const today = parseUtcDate(formatDateLocal(new Date())) || new Date();
+  const today = getMockToday();
   const start = parseUtcDate(from) || today;
-  const end = parseUtcDate(to) || start;
+  const requestedEnd = parseUtcDate(to) || start;
+  const end = requestedEnd > today ? today : requestedEnd;
   const rows = [];
   const seedValue = toSeed(seed);
   const totalDays =
@@ -257,38 +263,19 @@ function buildHourlyRows({ day, seed }: AnyRecord) {
   return rows;
 }
 
+// Months add up the same daily rows as the summary and the model breakdown, so all three agree.
 function buildMonthlyRows({ months = 24, to, seed }: AnyRecord) {
-  const end = parseUtcDate(to) || parseUtcDate(formatDateLocal(new Date())) || new Date();
-  const endMonth = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 1));
-  const seedValue = toSeed(seed);
-  const rows = [];
+  const end = parseUtcDate(to) || getMockToday();
+  const daily = buildDailyRows({
+    from: formatDateUTC(addUtcMonths(end, 1 - months)),
+    to: formatDateUTC(end),
+    seed,
+  });
 
-  for (let i = months - 1; i >= 0; i -= 1) {
-    const dt = addUtcMonths(endMonth, -i);
-    const monthKey = formatMonthKey(dt);
-    const hash = hashString(`${seedValue}:${monthKey}`);
-    const jitter = (hash % 1000) / 1000;
-    const seasonal = 0.7 + 0.3 * Math.sin((rows.length / 6) * Math.PI * 0.5);
-    const base = 360000 + Math.round(200000 * jitter);
-    const total = Math.max(0, Math.round(base * seasonal));
-
-    const input = Math.round(total * 0.46);
-    const output = Math.round(total * 0.34);
-    const cached = Math.round(total * 0.14);
-    const reasoning = Math.max(0, total - input - output - cached);
-
-    rows.push({
-      month: monthKey,
-      total_tokens: total,
-      billable_total_tokens: total,
-      input_tokens: input,
-      output_tokens: output,
-      cached_input_tokens: cached,
-      reasoning_output_tokens: reasoning,
-    });
-  }
-
-  return rows;
+  return Array.from({ length: months }, (_, i) => {
+    const month = formatMonthKey(addUtcMonths(end, i + 1 - months));
+    return { month, ...sumDailyRows(daily.filter((row) => row.day.startsWith(month))) };
+  });
 }
 
 function sumDailyRows(rows: AnyRecord[]) {

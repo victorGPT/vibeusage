@@ -245,6 +245,40 @@ describe("DashboardPage device controls", () => {
     }
   });
 
+  it.each([
+    ["the owner", {}],
+    ["a share visitor", { publicMode: true, publicToken: "pv1-abc" }],
+  ])("shows %s the calendar year by month from the Year key", async (_who, props) => {
+    const months = Array.from({ length: 12 }, (_, i) => ({ month: `2026-${String(i + 1).padStart(2, "0")}`, total_tokens: i < 3 ? 1_000_000 : 0, future: i > 2 }));
+    const original = trendHook.useTrendData.getMockImplementation();
+    trendHook.useTrendData.mockImplementation(({ period }) => ({ rows: period === "year" ? months : [], loading: false, error: null, refresh: vi.fn() }));
+    try {
+      const user = userEvent.setup();
+      renderOwner(props);
+      await user.click(await screen.findByRole("radio", { name: "Year" }));
+      const range = { from: "2026-01-01", to: "2026-12-31" };
+      await waitFor(() => expect(trendHook.useTrendData.mock.calls.at(-1)[0]).toMatchObject({ period: "year", ...range }));
+      expect(usageDataHook.useUsageData.mock.calls.at(-1)[0]).toMatchObject(range);
+      expect(modelBreakdownHook.useUsageModelBreakdown.mock.calls.at(-1)[0]).toMatchObject(range);
+      const bars = within(screen.getByRole("region", { name: "Screen" })).getByRole("group", { name: /peak/ });
+      expect(bars.querySelectorAll('[data-kit="bar-graph-bar"]')).toHaveLength(12);
+      // Only a bar with a reading takes focus; a month still to come has none.
+      expect(bars.querySelectorAll('[data-kit="bar-graph-bar"][tabindex]')).toHaveLength(3);
+    } finally {
+      trendHook.useTrendData.mockImplementation(original);
+    }
+  });
+
+  it("switches to Year with y and ranks it like Day, never asking the leaderboard for a year", async () => {
+    renderOwner();
+    await waitFor(() => expect(vibeusageApi.getLeaderboard).toHaveBeenCalled());
+    for (const [key, name] of [["d", "Day"], ["m", "Month"], ["y", "Year"]]) {
+      fireEvent.keyDown(window, { key });
+      await waitFor(() => expect(screen.getByRole("radio", { name })).toBeChecked());
+    }
+    await waitFor(() => expect(vibeusageApi.getLeaderboard.mock.calls.map(([args]) => args.period)).toEqual(["week", "month", "week"]));
+  });
+
   it("reads tokens and cost for the picked source", async () => {
     const user = userEvent.setup();
     renderOwner();
