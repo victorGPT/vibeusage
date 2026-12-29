@@ -44,7 +44,17 @@ function extractKeys(source) {
   return keys;
 }
 
-function main() {
+function validateTranslation({ key, text, text_zh_CN: translated }) {
+  if (!translated) return "missing text_zh_CN";
+  const params = (s) => (s.match(/\{\{\w+\}\}/g) || []).sort().join("|");
+  if (params(text) !== params(translated)) return "translation placeholder mismatch";
+  if ((/^(?:https?:\/\/|\/|npx )/.test(text) || /\.meta\.(?:og_|twitter_)/.test(key)) && translated !== text) {
+    return "translation changed a command or URL";
+  }
+  return "";
+}
+
+async function main() {
   const errors = [];
   const warnings = [];
 
@@ -60,6 +70,8 @@ function main() {
 
   for (const record of registry.rows) {
     registryMap.set(record.key, record);
+    const problem = validateTranslation(record);
+    if (problem) errors.push(record.key + ": " + problem);
 
     for (const col of REQUIRED_COPY_COLUMNS) {
       const value = record[col];
@@ -79,6 +91,17 @@ function main() {
   for (const file of files) {
     const content = fs.readFileSync(file, "utf8");
     extractKeys(content).forEach((key) => usedKeys.add(key));
+  }
+
+  const { AGENT_RESOURCE_ROUTES } = await import("../dashboard/src/pages/agent-resource-routes.js");
+  for (const { key, links } of Object.values(AGENT_RESOURCE_ROUTES)) {
+    for (const slot of ["meta_title","meta_description","kicker","title","summary","item1","item2","item3","item4"]) {
+      usedKeys.add("agent." + key + "." + slot);
+    }
+    for (const link of links) {
+      usedKeys.add("agent.link." + link + ".label");
+      usedKeys.add("agent.link." + link + ".url");
+    }
   }
 
   for (const key of usedKeys) {
@@ -107,4 +130,5 @@ function main() {
   console.log(`Copy registry ok: ${registry.rows.length} entries, ${usedKeys.size} keys used.`);
 }
 
-main();
+module.exports = { validateTranslation };
+if (require.main === module) main();

@@ -66,6 +66,7 @@
   color: var(--color-ink);
 }
 [data-skin="hardware"] [data-vu1="tools"] {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: var(--spacing-s2);

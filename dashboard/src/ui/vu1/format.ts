@@ -1,3 +1,4 @@
+import { intlLocale } from "../../preferences/locale";
 import type { UsageTotals } from "./types";
 
 // Token counts arrive as numbers or digit strings; anything unparseable counts as zero.
@@ -20,8 +21,9 @@ export function abbr(value: unknown): string {
   return String(Math.round(n));
 }
 
-const FULL = new Intl.NumberFormat("en-US");
-const USD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
-
-export const full = (value: unknown) => FULL.format(num(value));
-export const cost = (value: unknown) => USD.format(num(value));
+const formats = Object.fromEntries(["en-US","zh-CN"].map(locale => [locale, {
+  full: new Intl.NumberFormat(locale),
+  cost: new Intl.NumberFormat(locale, { style: "currency", currency: "USD" }),
+}]));
+export const full = (value: unknown) => formats[intlLocale()].full.format(num(value));
+export const cost = (value: unknown) => formats[intlLocale()].cost.format(num(value));

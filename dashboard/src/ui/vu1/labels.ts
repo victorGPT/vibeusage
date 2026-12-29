@@ -1,3 +1,4 @@
+import { intlLocale } from "../../preferences/locale";
 import { copy } from "#src/lib/copy.ts";
 
 import type { DailyRow, DateKey, UsagePeriod } from "./types";
@@ -31,13 +32,14 @@ export function sourceLabel(id: string): string {
   return labels[id] ?? id;
 }
 
-const MONTH_DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const MONTH_DAY = Object.fromEntries(["en-US","zh-CN"].map(locale =>
+  [locale, new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone: "UTC" })]));
 
 // A bucket's label on the screen: "Nov 16" for a day, "14:00" for an hour, the month as sent.
 export function pointLabel(row: DailyRow | undefined, dateKey: DateKey): string {
   const value = String(row?.[dateKey] ?? "");
   if (!value) return "";
   if (dateKey === "hour") return value.slice(11, 16);
-  if (dateKey === "day") return MONTH_DAY.format(new Date(`${value.slice(0, 10)}T00:00:00Z`));
+  if (dateKey === "day") return MONTH_DAY[intlLocale()].format(new Date(`${value.slice(0, 10)}T00:00:00Z`));
   return value;
 }

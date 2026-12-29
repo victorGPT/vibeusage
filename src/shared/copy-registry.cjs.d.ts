@@ -11,6 +11,7 @@ export function buildCopyRegistry(raw: string): {
     component: string;
     slot: string;
     text: string;
+    text_zh_CN: string;
     row: number;
   }>;
   map: Map<
@@ -22,6 +23,7 @@ export function buildCopyRegistry(raw: string): {
       component: string;
       slot: string;
       text: string;
+      text_zh_CN: string;
       row: number;
     }
   >;

@@ -1,3 +1,4 @@
+import { intlLocale } from "../preferences/locale";
 import React, { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { isAccessTokenReady, resolveAuthAccessToken } from "../lib/auth-token";
@@ -16,22 +17,26 @@ import { StateScreen } from "../ui/vu1/StateScreen.tsx";
 import { TopBar } from "../ui/vu1/TopBar.tsx";
 import { UpgradeToast } from "../ui/vu1/UpgradeToast.tsx";
 
+import {useTheme} from "../preferences/Theme";
+const GreenPublic=React.lazy(()=>import("../ui/matrix-green/Public.jsx"));
+const Ranking=React.lazy(()=>import("../ui/matrix-green/Ranking.jsx"));
+
 const PAGE_LIMIT = 10;
 const METRIC = "all";
 const REPO = "victorGPT/vibeusage";
 export const GITHUB_URL = `https://github.com/${REPO}`;
 const HREFS = { home: "/", dashboard: "/", leaderboard: "/leaderboard" };
-const BOARDS = periodOptions().filter((option) => option.value !== "day");
+const boardOptions = () => periodOptions().filter((option) => option.value !== "day");
 
 function normalizePeriod(value) {
   const v = typeof value === "string" ? value.trim().toLowerCase() : "";
-  return BOARDS.some((option) => option.value === v) ? v : "week";
+  return boardOptions().some((option) => option.value === v) ? v : "week";
 }
 
 function handleFromIdentity(identity) {
   const raw = typeof identity?.displayName === "string" ? identity.displayName.trim() : "";
   const label = !raw || raw.includes("@") ? copy("dashboard.identity.fallback") : raw;
-  return label.replace(/[^a-zA-Z0-9._-]/g, "_");
+  return label === copy("dashboard.identity.fallback") ? label : label.replace(/[^a-zA-Z0-9._-]/g, "_");
 }
 
 // Screenshot mode skips the fetch so captures stay stable; a failed fetch leaves plain "GitHub".
@@ -88,6 +93,7 @@ export function LeaderboardPage({
   const location = useLocation();
   const navigate = useNavigate();
   const stars = useGithubStars();
+  const {green}=useTheme();
   const mockEnabled = isMockEnabled();
   const authTokenAllowed = signedIn && !sessionSoftExpired;
   const authToken = authTokenAllowed && auth ? auth : null;
@@ -165,6 +171,15 @@ export function LeaderboardPage({
     body = <RankScreen entries={entries} me={me} handle={handleFromIdentity(currentIdentity)} />;
   }
 
+  if(green){return <React.Suspense fallback={<StateScreen variant="loading"/>}>
+    <GreenPublic active="leaderboard" githubHref={GITHUB_URL} onSignOut={signOut}
+      {...{signedIn,stars,signInUrl}}>
+      {latestVersion&&!isScreenshotModeEnabled(window.location.search)&&<UpgradeToast requiredVersion={latestVersion} onUpdate={copyUpgradeCommand}/>}
+      <Ranking {...{period,choosePeriod,board,entries,above,me,page,setPage}}
+        handle={handleFromIdentity(currentIdentity)} state={board.data&&totalEntries?null:body}/>
+    </GreenPublic>
+  </React.Suspense>;}
+
   return (
     <div className="px-s4 pt-s4 pb-s8">
       {latestVersion && !isScreenshotModeEnabled(window.location.search) ? <UpgradeToast requiredVersion={latestVersion} onUpdate={copyUpgradeCommand} /> : null}
@@ -186,12 +201,12 @@ export function LeaderboardPage({
                   <DevicePlate model={copy("vu1.device.name")} name={copy("vu1.top.leaderboard")} />
                   {board.data ? (
                     <span data-vu1="dim" data-vu1-cap="">
-                      {copy("vu1.board.users", { count: totalEntries.toLocaleString("en-US") })}
+                      {copy("vu1.board.users", { count: totalEntries.toLocaleString(intlLocale()) })}
                     </span>
                   ) : null}
                 </div>
                 <div className="col-span-12 min-[761px]:col-span-6">
-                  <Segment label={copy("vu1.period.label")} options={BOARDS} value={period} onChange={choosePeriod} />
+                  <Segment label={copy("vu1.period.label")} options={boardOptions()} value={period} onChange={choosePeriod} />
                 </div>
                 <div className="col-span-12 flex items-center min-[761px]:col-span-6 min-[761px]:justify-end">
                   <MyRankLcd me={me} entries={[...above, ...entries]} />

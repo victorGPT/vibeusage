@@ -412,3 +412,46 @@
     --corner-scale: 2;
   }
 }
+[data-skin="matrix-green"] {
+  --mg-bg: #070a09;
+  --mg-card: #0e1311;
+  --mg-grid: #42825426;
+  --mg-orbit0: #57f4914a;
+  --mg-orbit1: #63f8a72b;
+  --mg-orbit2: #66fbaf44;
+  --mg-mesh: #41e9800a;
+  --mg-glow: #16a55c16;
+  --mg-menu: #151d19;
+  --mg-over: #213329;
+  --mg-picked: #1a3528;
+  --mg-edge: #29503a;
+  --mg-silver: #bbcdd9;
+  --mg-bronze: #e7a47c;
+  --mg-dark: #0d1411;
+  --mg-round: 20px;
+  --mg-signal: #54ffa0;
+  --mg-guide: #69ffab66;
+  --mg-point: #c5ffdd;
+  --mg-tooltip: #1a2520fa;
+  --mg-outline: #395243;
+  --mg-shadow: #0008;
+  --mg-heat-base: #0b1510;
+  --mg-level0: #1a2620;
+  --mg-level1: #19442d;
+  --mg-level2: #21764a;
+  --mg-level3: #2cb969;
+  --mg-level4: #63f8a2;
+  --mg-ink: #edf7f0;
+  --mg-muted: #a0b4aa;
+  --mg-line: #23332c;
+  --mg-soft: #153326;
+  --mg-green: #51f8a6;
+  --mg-blue: #66baff;
+  --mg-purple: #be95ff;
+  --mg-pink: #ff8eb6;
+  --mg-gold: #ffca61;
+  --mg-orange: #ff986e;
+  --mg-radius: 14px;
+  --mg-key: 7px;
+  --mg-dot: 3px;
+}

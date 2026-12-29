@@ -1,3 +1,5 @@
+import { useLocale } from "./preferences/locale";
+import { copy } from "./lib/copy";
 import React, {
   Suspense,
   useCallback,
@@ -394,6 +396,15 @@ export default function App() {
   const normalizedPath = pathname.replace(/\/+$/, "") || "/";
   const agentResourceRoute = resolveAgentResourceRoute(normalizedPath);
   const agentResourceMode = Boolean(agentResourceRoute);
+  // The URL and session stay mounted while all routed views re-render.
+  const locale = useLocale();
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    if (agentResourceMode) return;
+    document.title = publicMode ? copy("share.meta.title") : copy("landing.meta.title");
+    const description = publicMode ? copy("share.meta.description") : copy("landing.meta.description");
+    document.querySelector('meta[name="description"]')?.setAttribute("content", description);
+  }, [locale, publicMode, agentResourceMode]);
   const authPending =
     !publicMode &&
     !agentResourceMode &&

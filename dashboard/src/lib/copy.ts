@@ -1,3 +1,4 @@
+import { getLocale, type Locale } from "../preferences/locale";
 import copyRaw from "../content/copy.csv?raw";
 import copyRegistryModule from "../../../src/shared/copy-registry.cjs";
 
@@ -23,10 +24,11 @@ function getRegistry() {
   return cachedRegistry;
 }
 
-export function copy(key: any, params?: AnyRecord) {
+export function copy(key: any, params?: AnyRecord, locale: Locale = getLocale()) {
   const registry = getRegistry();
   const record = registry.map.get(key);
-  const value = record?.text || key;
+  const value = (locale === "zh-CN" && record?.text_zh_CN) || record?.text ||
+    (import.meta.env.DEV ? key : registry.map.get("shared.placeholder.short")?.text);
 
   if (!record && import.meta?.env?.DEV) {
     // eslint-disable-next-line no-console

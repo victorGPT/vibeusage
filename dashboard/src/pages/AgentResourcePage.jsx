@@ -1,5 +1,7 @@
+import { useLocale } from "../preferences/locale";
+import { Preferences } from "../preferences/Theme";
 /* eslint-disable react/prop-types */
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect } from "react";
 import { copy } from "../lib/copy";
 import "../ui/vu1/blocks.css";
 import "../ui/vu1/landing.css";
@@ -12,7 +14,8 @@ function readItems(baseKey, count) {
 export function AgentResourcePage({ route }) {
   const routeConfig = route || AGENT_RESOURCE_ROUTES["/developers"];
   const baseKey = `agent.${routeConfig.key}`;
-  const items = useMemo(() => readItems(baseKey, 4), [baseKey]);
+  const locale = useLocale();
+  const items = readItems(baseKey, 4);
 
   useEffect(() => {
     document.title = copy(`${baseKey}.meta_title`);
@@ -20,15 +23,16 @@ export function AgentResourcePage({ route }) {
     if (metaDescription) {
       metaDescription.setAttribute("content", copy(`${baseKey}.meta_description`));
     }
-  }, [baseKey]);
+  }, [baseKey, locale]);
 
   return (
     <div data-vu1="landing" className="px-s4 pt-s4 pb-s8">
       <main className="grid-page mx-auto max-w-shell gap-y-s7">
         <header className="col-span-12 flex flex-col gap-s4 min-[761px]:col-span-9">
+          <div className="flex items-center gap-s3"><Preferences />
           <a data-vu1-cap="" data-vu1="dim" href="/">
             {copy("agent.nav.home")}
-          </a>
+          </a></div>
           <div className="flex flex-col gap-s3">
             <p data-vu1-cap="" data-vu1="dim" className="m-0">
               {copy(`${baseKey}.kicker`)}

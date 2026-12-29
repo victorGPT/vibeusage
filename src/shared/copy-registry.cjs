@@ -97,6 +97,7 @@ function buildCopyRegistry(raw) {
       component: String(cells[indexByColumn.component] || "").trim(),
       slot: String(cells[indexByColumn.slot] || "").trim(),
       text: String(cells[indexByColumn.text] ?? "").trim(),
+      text_zh_CN: String(cells[indexByColumn.text_zh_CN] ?? "").trim(),
       row: rowIndex + 2,
     };
 

@@ -1,4 +1,5 @@
-import { LogoGithub } from "@carbon/icons-react";
+import { Preferences, useTheme } from "../../preferences/Theme";
+import { LogoGithub, Home, Grid, Trophy } from "@carbon/icons-react";
 import { useSyncExternalStore } from "react";
 
 import { copy } from "#src/lib/copy.ts";
@@ -27,7 +28,9 @@ type TopBarProps = {
 };
 
 export function TopBar({ active, signedIn, hrefs, githubHref, stars, account = true, onSignIn, onSignOut }: TopBarProps) {
+  const { green } = useTheme();
   const sound = useSyncExternalStore(onSoundChange, soundEnabled, serverSound);
+  const icons = {home: Home, dashboard: Grid, leaderboard: Trophy};
   const links: [Page, string][] = [
     ["home", copy("vu1.top.home")],
     ["dashboard", copy("vu1.top.dashboard")],
@@ -37,17 +40,20 @@ export function TopBar({ active, signedIn, hrefs, githubHref, stars, account = t
     <header data-vu1="topbar">
       <span data-vu1="brand">
         <span data-vu1="led" data-on="" aria-hidden />
-        {copy("vu1.device.name")}
+        {green ? copy("matrix.brand") : copy("vu1.device.name")}
       </span>
       <nav data-vu1="nav" data-vu1-cap="" aria-label={copy("vu1.top.nav_aria")}>
-        {links.map(([page, label]) => (
+        {links.filter(([page]) => !green || page !== (signedIn || active === "dashboard" ? "home" : "dashboard")).map(([page, label]) => {
+          const NavIcon = icons[page];
+          return (
           <a key={page} href={hrefs[page]} aria-current={active === page ? "page" : undefined}>
             <span data-vu1="led" data-on={active === page || undefined} aria-hidden />
-            {label}
+            {green && <NavIcon/>}{label}
           </a>
-        ))}
+        );})}
       </nav>
       <div data-vu1="tools" data-vu1-cap="">
+        <Preferences />
         <a data-kit="button" data-tone="secondary" data-vu1="gh" href={githubHref} target="_blank" rel="noopener noreferrer">
           <LogoGithub size={16} aria-hidden />
           {copy("vu1.top.github")}

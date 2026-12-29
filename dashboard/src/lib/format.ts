@@ -1,10 +1,11 @@
+import { intlLocale } from "../preferences/locale";
 export function toDisplayNumber(value: any) {
   if (value == null) return "-";
   try {
-    if (typeof value === "bigint") return new Intl.NumberFormat().format(value);
-    if (typeof value === "number") return new Intl.NumberFormat().format(value);
+    if (typeof value === "bigint") return new Intl.NumberFormat(intlLocale()).format(value);
+    if (typeof value === "number") return new Intl.NumberFormat(intlLocale()).format(value);
     const s = String(value).trim();
-    if (/^[0-9]+$/.test(s)) return new Intl.NumberFormat().format(BigInt(s));
+    if (/^[0-9]+$/.test(s)) return new Intl.NumberFormat(intlLocale()).format(BigInt(s));
     return s;
   } catch (_e) {
     return String(value);
@@ -79,7 +80,7 @@ export function formatUsdCurrency(value: any, { decimals = 2 }: { decimals?: num
   const fracPart = match[2] || "";
   let formattedInt = intPart;
   try {
-    formattedInt = new Intl.NumberFormat().format(BigInt(intPart));
+    formattedInt = new Intl.NumberFormat(intlLocale()).format(BigInt(intPart));
   } catch (_e) {
     formattedInt = intPart;
   }
