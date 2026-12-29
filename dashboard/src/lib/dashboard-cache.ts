@@ -5,6 +5,10 @@ type AnyRecord = Record<string, any>;
 const SCOPES = ["usage", "trend", "modelBreakdown", "recentUsage", "heatmap"] as const;
 export type DashboardCacheScope = (typeof SCOPES)[number];
 
+// The one account that may save: the last to sign in, until a sign-out. It is shared by all tabs, so a
+// tab still open for an account that signed out or was replaced elsewhere cannot put its figures back.
+const OWNER_KEY = "vibeusage.dashboard.cache_owner.v1";
+
 function getStorage(): Storage | null {
   if (typeof window === "undefined") return null;
   try {
@@ -91,30 +95,42 @@ export function writeDashboardCache(
     },
   });
   try {
-    storage.setItem(storageKey, nextPayload);
+    if (storage.getItem(OWNER_KEY) !== storageKey.split(".")[2]) return;
+    setOrMakeRoom(storage, storageKey, nextPayload);
   } catch (_error) {
-    // Full: entries for past days pile up and are never read again, so drop them all and start over.
-    clearDashboardCaches();
-    try {
-      storage.setItem(storageKey, nextPayload);
-    } catch (_retryError) {
-      // Storage is unavailable; the panels work without it.
-    }
+    // Storage is unavailable; the panels work without it.
   }
 }
 
-// Drops every saved panel, or every one that belongs to an account other than `keep`.
+function setOrMakeRoom(storage: Storage, key: string, value: string) {
+  try {
+    storage.setItem(key, value);
+  } catch (_error) {
+    // Full: entries for past days pile up and are never read again, so drop them all and start over.
+    dropEntries(storage);
+    storage.setItem(key, value);
+  }
+}
+
+function dropEntries(storage: Storage, kept: string | null = null) {
+  for (const key of Object.keys(storage)) {
+    const [app, scope, account] = key.split(".");
+    if (app !== "vibeusage" || !SCOPES.includes(scope as DashboardCacheScope)) continue;
+    if (!kept || account !== kept) storage.removeItem(key);
+  }
+}
+
+// On sign-in, `keep` is the account: every other one loses its saved panels and only this one may save.
+// Without it, on sign-out, every saved panel goes and nobody may save.
 export function clearDashboardCaches({ keep }: { keep?: unknown } = {}) {
   const storage = getStorage();
   if (!storage) return;
   const kept = accountPart(keep);
   try {
-    for (const key of Object.keys(storage)) {
-      const [app, scope, account] = key.split(".");
-      if (app !== "vibeusage" || !SCOPES.includes(scope as DashboardCacheScope)) continue;
-      if (!kept || account !== kept) storage.removeItem(key);
-    }
+    storage.removeItem(OWNER_KEY);
+    dropEntries(storage, kept);
+    if (kept) setOrMakeRoom(storage, OWNER_KEY, kept);
   } catch (_error) {
-    // ignore remove errors
+    // Storage is unavailable; the panels work without it.
   }
 }

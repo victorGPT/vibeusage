@@ -108,6 +108,7 @@ const open = (name: PanelName, props: any) =>
 
 beforeEach(() => {
   localStorage.clear();
+  clearDashboardCaches({ keep: "A" });
   backend.requests.length = 0;
 });
 
@@ -174,7 +175,11 @@ describe.each(Object.keys(PANELS) as PanelName[])("%s panel", (name) => {
   }, 60_000);
 });
 
-type Event = { do: "view" | "period" | "reopen" | "refresh" | "rotate" | "answer" | "fail"; pick: number };
+// "elsewhere" is a sign-out in another tab, which this one does not notice.
+type Event = {
+  do: "view" | "period" | "reopen" | "refresh" | "rotate" | "elsewhere" | "answer" | "fail";
+  pick: number;
+};
 
 function randomEvents(seed: number): Event[] {
   let state = seed;
@@ -182,7 +187,9 @@ function randomEvents(seed: number): Event[] {
     state = (state * 1664525 + 1013904223) >>> 0;
     return Math.floor((state / 2 ** 32) * below);
   };
-  const kinds: Event["do"][] = ["view", "period", "reopen", "refresh", "rotate", "answer", "answer", "answer", "fail"];
+  const kinds: Event["do"][] = [
+    "view", "period", "reopen", "refresh", "rotate", "elsewhere", "answer", "answer", "answer", "answer", "fail",
+  ];
   return Array.from({ length: 25 }, () => ({ do: kinds[next(kinds.length)], pick: next(1000) }));
 }
 
@@ -200,9 +207,11 @@ async function failureOf(name: PanelName, events: Event[]) {
   const { byPeriod, answer, read } = PANELS[name];
   const viewers: Viewer[] = ["A", "B", "none", "soft", "public"];
   localStorage.clear();
+  clearDashboardCaches({ keep: "A" });
   backend.requests.length = 0;
 
   let viewer: Viewer = "A";
+  let owner: Viewer | null = "A";
   let period = 0;
   let serial = 0;
   let expectedRequests = 0;
@@ -241,8 +250,10 @@ async function failureOf(name: PanelName, events: Event[]) {
         if (viewer === "none") {
           clearDashboardCaches();
           saved.clear();
+          owner = null;
         } else if (maySave()) {
           clearDashboardCaches({ keep: viewer });
+          owner = viewer;
           for (const key of [...saved.keys()]) if (!key.startsWith(`${viewer}/`)) saved.delete(key);
         }
         if (changed) start();
@@ -251,6 +262,10 @@ async function failureOf(name: PanelName, events: Event[]) {
         period = 1 - period;
         if (byPeriod) start();
         await settle(() => view.rerender(propsFor(viewer, period)));
+      } else if (event?.do === "elsewhere") {
+        clearDashboardCaches();
+        saved.clear();
+        owner = null;
       } else if (event?.do === "rotate") {
         await settle(() => view.rerender(propsFor(viewer, period)));
       } else if (event?.do === "reopen") {
@@ -273,7 +288,7 @@ async function failureOf(name: PanelName, events: Event[]) {
         if (event.do === "answer") {
           if (newest) {
             Object.assign(shown, { value, source: "edge" });
-            if (maySave()) saved.set(slot(), value);
+            if (owner === viewer) saved.set(slot(), value);
           }
           await settle(() => request.resolve(answer(value, request.args)));
         } else {
@@ -302,7 +317,7 @@ async function failureOf(name: PanelName, events: Event[]) {
         loading: panel.loading,
         refreshing: panel.refreshing,
         error: panel.error,
-        stored: Object.values({ ...localStorage }).length,
+        stored: Object.keys({ ...localStorage }).filter((key) => key.startsWith(`vibeusage.${name}.`)).length,
       };
       const expected = {
         value: shown.value,

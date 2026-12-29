@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App.jsx";
-import { buildDashboardCacheKey, readDashboardCache, writeDashboardCache } from "./lib/dashboard-cache";
+import { buildDashboardCacheKey, clearDashboardCaches, readDashboardCache, writeDashboardCache } from "./lib/dashboard-cache";
 
 const store = vi.hoisted(() => ({
   session: null,
@@ -67,7 +67,9 @@ beforeEach(() => {
   page.auths.length = 0;
   store.session = null;
   store.refresh = async () => store.session;
-  for (const userId of ["ann", "bob"]) writeDashboardCache(keyOf(userId), { summary: userId });
+  for (const userId of ["ann", "bob"]) {
+    localStorage.setItem(keyOf(userId), JSON.stringify({ summary: userId, fetchedAt: new Date().toISOString() }));
+  }
 });
 
 describe("App session", () => {
@@ -108,6 +110,17 @@ describe("App session", () => {
     expect(savedFor("bob")).toBeNull();
     await act(async () => dashboard.click());
     await waitFor(() => expect(document.querySelector('[data-vu1="landing"]')).toBeTruthy());
+    expect(savedFor("ann")).toBeNull();
+  });
+
+  it("lets an open dashboard save for its account until a sign-out in another tab", async () => {
+    store.session = session("ann");
+    openApp();
+    await screen.findByText("dashboard of ann");
+    writeDashboardCache(keyOf("ann"), { summary: "newer" });
+    expect(savedFor("ann")).toBe("newer");
+    clearDashboardCaches();
+    writeDashboardCache(keyOf("ann"), { summary: "late" });
     expect(savedFor("ann")).toBeNull();
   });
 
