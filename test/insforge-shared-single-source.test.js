@@ -1,8 +1,12 @@
 const assert = require("node:assert/strict");
+const { execFile } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
+const { promisify } = require("node:util");
+
+const execFileAsync = promisify(execFile);
 
 const ROOT = path.join(__dirname, "..");
 const SHARED_DIR = path.join(ROOT, "insforge-src", "shared");
@@ -82,4 +86,22 @@ test("code, tests and sitemap reference only shared modules that exist", () => {
     ),
   );
   assert.deepEqual(missing, []);
+});
+
+test("acceptance scripts that load shared modules still run", async (t) => {
+  const dir = path.join(ROOT, "scripts", "acceptance");
+  const scripts = fs
+    .readdirSync(dir)
+    .filter((name) => name.endsWith(".cjs"))
+    .filter((name) => fs.readFileSync(path.join(dir, name), "utf8").includes("insforge-src/shared/"));
+  assert.ok(scripts.length > 0);
+
+  await Promise.all(
+    scripts.map((name) =>
+      t.test(name, async () => {
+        // Rejects with the script's stderr on a non-zero exit.
+        await execFileAsync(process.execPath, [path.join(dir, name)], { cwd: ROOT, timeout: 30_000 });
+      }),
+    ),
+  );
 });
