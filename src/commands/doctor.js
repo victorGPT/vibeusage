@@ -148,9 +148,9 @@ function runAuditTokens({ opts, config }) {
       `\nFAIL drift ${result.maxDriftPct.toFixed(2)}% exceeds threshold ${result.thresholdPct}%.\n` +
         `Rebuild this source from its local session files: ` +
         `\`vibeusage sync --rebuild ${result.source}\`\n` +
-        `(That clears the source's file/bucket/group cursors atomically and ` +
-        `re-parses every session — fixing drift caused by interrupted uploads ` +
-        `or partial cursor edits.)\n`,
+        `(That re-parses every session and uploads the result, fixing drift ` +
+        `caused by interrupted uploads or partial cursor edits. Hours whose ` +
+        `logs are gone keep their totals; add --allow-data-loss to discard them.)\n`,
     );
     process.exitCode = 1;
   }

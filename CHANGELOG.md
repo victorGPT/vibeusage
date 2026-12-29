@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`sync --rebuild` no longer erases usage whose logs are gone.** It used to upload zeros for every hour it could not re-read, so deleted logs, a partly deleted log or an unreadable OpenCode database wiped that history in the cloud. An hour is now replaced only if the logs behind it are complete or the re-read total is at least as high; otherwise the previous total stays, per project too. The command prints how many hours it kept. With complete logs, a rebuild still corrects overcounts and clears buckets of renamed models.
+- **An interrupted `sync --rebuild` is finished by the next sync** from the untouched previous totals.
+
+### Added
+
+- **`sync --rebuild <source> --allow-data-loss`** counts only the logs that still exist and discards the rest.
+
+### Known limitations
+
+- A log that was rewritten without getting shorter cannot be recognized as incomplete.
+- History already zeroed by a rebuild in 0.8.2 or earlier is not restored.
+
 ## [0.8.2] - 2026-12-29
 
 After upgrading, run `npx --yes vibeusage@0.8.2 init` once. Background syncs run from a local copy of the CLI that only `init` refreshes.

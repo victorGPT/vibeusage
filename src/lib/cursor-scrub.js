@@ -1,6 +1,14 @@
 "use strict";
 
+const fs = require("node:fs/promises");
 const path = require("node:path");
+
+const {
+  addTotals,
+  normalizeHourlyState,
+  normalizeProjectState,
+  parseBucketKey,
+} = require("./rollout");
 
 // scrubSourceCursors clears every cursor field that, if left in place, would
 // cause a re-parse of a source's session files to *accumulate* into
@@ -11,6 +19,10 @@ const path = require("node:path");
 // jsonl files and add their token totals on top of whatever was still cached
 // in `cursors.hourly.buckets`. The result is buckets at roughly 2x the
 // ground truth.
+//
+// `sync --rebuild` runs it on a copy of the cursors, re-parses the source into
+// that copy, and then `settleRebuild` decides hour by hour whether the result
+// may replace the previous totals. See "Rebuild without losing history" below.
 //
 // Four cursor surfaces must be cleared in lockstep for a source rebuild to
 // be correct:
@@ -35,34 +47,41 @@ const path = require("node:path");
 
 const SOURCES = {
   claude: {
+    filePattern: /[\\/]projects[\\/].*\.jsonl$/,
     sessionRoot: ({ home }) => path.join(home, ".claude", "projects"),
   },
   codex: {
+    filePattern: /[\\/]rollout-[^\\/]*\.jsonl$/,
     sessionRoot: ({ home, env }) =>
       path.join(env.CODEX_HOME || path.join(home, ".codex"), "sessions"),
   },
   "every-code": {
+    filePattern: /[\\/]rollout-[^\\/]*\.jsonl$/,
     sessionRoot: ({ home, env }) =>
       path.join(env.CODE_HOME || path.join(home, ".code"), "sessions"),
   },
   gemini: {
+    filePattern: /[\\/]session-[^\\/]*\.jsonl?$/,
     sessionRoot: ({ home, env }) =>
       path.join(env.GEMINI_HOME || path.join(home, ".gemini"), "tmp"),
     extraCursorKeys: ["geminiSeen"],
   },
   antigravity: {
+    filePattern: /[\\/]transcript\.jsonl$/,
     sessionRoot: ({ home, env }) =>
       // eslint-disable-next-line global-require
       require("./antigravity-config").resolveAntigravityBrainDirs({ home, env }),
     extraCursorKeys: ["antigravitySeen"],
   },
   kimi: {
+    filePattern: /[\\/]wire\.jsonl$/,
     sessionRoot: ({ home, env }) => [
       path.join(env.KIMI_HOME || path.join(home, ".kimi"), "sessions"),
       path.join(env.KIMI_CODE_HOME || path.join(home, ".kimi-code"), "sessions"),
     ],
   },
   pi: {
+    filePattern: /[\\/]sessions[\\/](?!.*[\\/](?:rollout-[^\\/]*|wire)\.jsonl$).*\.jsonl$/,
     sessionRoot: ({ home, env }) =>
       // eslint-disable-next-line global-require
       path.join(require("./rollout").resolvePiAgentDir({ home, env }), "sessions"),
@@ -73,9 +92,11 @@ const SOURCES = {
   },
   hermes: {
     extraCursorKeys: ["hermesLedger"],
+    ledger: { cursorKey: "hermesLedger", fileName: "hermes.usage.jsonl" },
   },
   openclaw: {
     extraCursorKeys: ["openclawLedger"],
+    ledger: { cursorKey: "openclawLedger", fileName: "openclaw-usage-ledger.jsonl" },
   },
 };
 
@@ -90,6 +111,33 @@ function normalizeRebuildSourceId(sourceId) {
 
 function listSupportedSources() {
   return Object.keys(SOURCES);
+}
+
+// The progress half of a scrub: which files and messages have been read.
+function scrubProgress({ cursors, sourceId, home, env }) {
+  const result = { filesRemoved: 0, extraCursorsCleared: [] };
+
+  // 1) cursors.files — strip every entry that belongs to this source, so the
+  // parser re-reads them from byte 0.
+  if (cursors.files && typeof cursors.files === "object") {
+    const ownersOf = createFileOwnerLookup({ home, env });
+    for (const [key, entry] of Object.entries(cursors.files)) {
+      if (!ownersOf(key, entry).includes(sourceId)) continue;
+      delete cursors.files[key];
+      result.filesRemoved += 1;
+    }
+  }
+
+  // 5) Source-specific top-level cursor fields (opencode sqlite progress,
+  // hermes/openclaw ledger offsets). Resetting these is what makes a
+  // rebuild work for non-file sources.
+  for (const key of SOURCES[sourceId].extraCursorKeys || []) {
+    if (key in cursors) {
+      delete cursors[key];
+      result.extraCursorsCleared.push(key);
+    }
+  }
+  return result;
 }
 
 function scrubSourceCursors({ cursors, sourceId, home, env = process.env }) {
@@ -111,21 +159,10 @@ function scrubSourceCursors({ cursors, sourceId, home, env = process.env }) {
     groupsRemoved: 0,
     projectBucketsRemoved: 0,
     extraCursorsCleared: [],
-    removedBucketKeys: [],
   };
 
-  // 1) cursors.files — strip every entry whose path lives under this source's
-  // session root, so the parser re-reads them from byte 0.
-  if (config.sessionRoot && cursors.files && typeof cursors.files === "object") {
-    const prefixes = [].concat(config.sessionRoot({ home, env }));
-    for (const key of Object.keys(cursors.files)) {
-      if (typeof key !== "string") continue;
-      if (prefixes.some((prefix) => key.startsWith(prefix))) {
-        delete cursors.files[key];
-        result.filesRemoved += 1;
-      }
-    }
-  }
+  // 1) + 5) read progress.
+  Object.assign(result, scrubProgress({ cursors, sourceId: canonicalId, home, env }));
 
   // 2) cursors.hourly.buckets — strip every bucket keyed for this source so
   // its totals restart at zero before re-aggregation.
@@ -134,19 +171,6 @@ function scrubSourceCursors({ cursors, sourceId, home, env = process.env }) {
     if (cursors.hourly.buckets && typeof cursors.hourly.buckets === "object") {
       for (const key of Object.keys(cursors.hourly.buckets)) {
         if (typeof key === "string" && key.startsWith(bucketPrefix)) {
-          const prevBucket = cursors.hourly.buckets[key];
-          if (Number(prevBucket?.totals?.total_tokens || 0) > 0) {
-            result.removedBucketKeys.push(key);
-            if (typeof prevBucket?.alignedModel === "string" && prevBucket.alignedModel.trim()) {
-              const parts = key.split("|");
-              const hourStart = parts.length >= 3 ? parts.slice(2).join("|") : "";
-              if (hourStart) {
-                result.removedBucketKeys.push(
-                  `${canonicalId}|${prevBucket.alignedModel.trim()}|${hourStart}`,
-                );
-              }
-            }
-          }
           delete cursors.hourly.buckets[key];
           result.bucketsRemoved += 1;
         }
@@ -184,31 +208,347 @@ function scrubSourceCursors({ cursors, sourceId, home, env = process.env }) {
     }
   }
 
-  // 5) Source-specific top-level cursor fields (opencode sqlite progress,
-  // hermes/openclaw ledger offsets). Resetting these is what makes a
-  // rebuild work for non-file sources.
-  for (const key of config.extraCursorKeys || []) {
-    if (key in cursors) {
-      delete cursors[key];
-      result.extraCursorsCleared.push(key);
+  return result;
+}
+
+// Which sources a cursors.files entry belongs to: by session root, or by file
+// name when no current root contains it (e.g. CODEX_HOME changed since).
+function createFileOwnerLookup({ home, env }) {
+  const sources = Object.entries(SOURCES).map(([id, config]) => ({
+    id,
+    pattern: config.filePattern,
+    roots: config.sessionRoot
+      ? [].concat(config.sessionRoot({ home, env })).map((root) => path.join(root, path.sep))
+      : [],
+  }));
+  return (filePath, entry) => {
+    // Written by releases that read OpenCode's per-message JSON files.
+    if (entry?.messageKey) return ["opencode"];
+    const byRoot = sources.filter(({ roots }) => roots.some((root) => filePath.startsWith(root)));
+    const owners = byRoot.length > 0 ? byRoot : sources.filter((s) => s.pattern?.test(filePath));
+    return owners.map(({ id }) => id);
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Rebuild without losing history
+//
+// Totals may only shrink when the logs behind them are proven to be all there.
+// The proof is the progress recorded by earlier syncs: every file read before
+// must still be readable to at least the same length, and every message id
+// counted before must turn up again. Where that fails, the hours the missing
+// data can have contributed to keep their previous totals unless the re-parse
+// yields at least as much (then it is the same usage, possibly under another
+// model name). An hour is taken whole from one side, never summed from both.
+//
+// `cursors.historyLost[source]` remembers a loss whose evidence a sync has
+// overwritten (a file that got shorter): an ISO time, or "unknown".
+
+// Usage in a lost log cannot be newer than the last sync that read it; the
+// margin absorbs clock adjustments.
+const LOSS_MARGIN_MS = 24 * 60 * 60 * 1000;
+
+function lossTime(value) {
+  const ms = Date.parse(value || "");
+  return Number.isFinite(ms) ? ms : Infinity;
+}
+
+function recordHistoryLoss(cursors, sourceId, ms) {
+  const known = cursors.historyLost?.[sourceId];
+  const until = known ? Math.max(lossTime(known), ms) : ms;
+  cursors.historyLost = {
+    ...cursors.historyLost,
+    [sourceId]: Number.isFinite(until) ? new Date(until).toISOString() : "unknown",
+  };
+}
+
+// Offsets may legitimately move back to the start of an unfinished line, so
+// only a file shorter than what was read from it counts as truncated.
+async function isTruncated(filePath, before, after) {
+  const offset = Number(before?.offset || 0);
+  if (Number(after?.offset || 0) >= offset) return false;
+  const st = await fs.stat(filePath).catch(() => null);
+  return !st || st.size < offset;
+}
+
+// The parsers replace cursor entries instead of mutating them, so a shallow
+// copy is a faithful snapshot.
+function snapshotProgress(cursors) {
+  return { ...cursors, files: { ...cursors.files } };
+}
+
+// Called after every sync: a truncated log is re-read from the start and its
+// cursor overwritten, which would make the source look complete again.
+async function recordTruncatedLogs({ before, cursors, trackerDir, home, env = process.env }) {
+  const ownersOf = createFileOwnerLookup({ home, env });
+  for (const [key, prev] of Object.entries(before.files)) {
+    const next = cursors.files?.[key];
+    if (!next || !(await isTruncated(key, prev, next))) continue;
+    for (const id of ownersOf(key, prev)) recordHistoryLoss(cursors, id, lossTime(prev.updatedAt));
+  }
+  for (const [id, { ledger }] of Object.entries(SOURCES)) {
+    if (!ledger) continue;
+    const prev = before[ledger.cursorKey];
+    if (await isTruncated(path.join(trackerDir, ledger.fileName), prev, cursors[ledger.cursorKey])) {
+      recordHistoryLoss(cursors, id, lossTime(prev.updatedAt));
+    }
+  }
+}
+
+// Sources that dedupe by message id: id -> time it was counted, if recorded.
+function countedMessageIds(cursors, sourceId) {
+  const ids = new Map();
+  if (sourceId === "opencode") {
+    for (const [id, entry] of Object.entries(cursors.opencode?.messages || {})) {
+      ids.set(id, entry?.updatedAt);
+    }
+    for (const entry of Object.values(cursors.files || {})) {
+      if (entry?.messageKey) ids.set(entry.messageKey, entry.updatedAt);
+    }
+  } else if (sourceId === "gemini") {
+    for (const [session, list] of Object.entries(cursors.geminiSeen || {})) {
+      for (const id of Array.isArray(list) ? list : []) ids.set(JSON.stringify([session, id]), null);
+    }
+  }
+  return ids;
+}
+
+// Compares the progress of earlier syncs with a full re-parse (`shadow`), and
+// moves `cursors` onto the files as they are now, so that the regular parse
+// that follows adds only what is new. Returns the time (ms) up to which logs
+// may be missing, -Infinity when they are complete.
+async function reconcileProgress({ cursors, shadow, sourceId, trackerDir, home, env = process.env }) {
+  const { ledger, extraCursorKeys = [] } = SOURCES[sourceId];
+  const ownersOf = createFileOwnerLookup({ home, env });
+  if (!cursors.files || typeof cursors.files !== "object") cursors.files = {};
+  let lostUntil = -Infinity;
+  let tracked = false;
+
+  for (const [key, prev] of Object.entries(cursors.files)) {
+    if (!prev || !ownersOf(key, prev).includes(sourceId)) continue;
+    tracked = true;
+    if (prev.messageKey) continue; // covered by countedMessageIds
+    const next = shadow.files?.[key];
+    if (!next) {
+      lostUntil = Math.max(lostUntil, lossTime(prev.updatedAt));
+    } else if (await isTruncated(key, prev, next)) {
+      recordHistoryLoss(cursors, sourceId, lossTime(prev.updatedAt));
+      cursors.files[key] = next;
+    } else if (prev.offset > 0 && prev.inode !== next.inode) {
+      cursors.files[key] = { ...prev, inode: next.inode };
     }
   }
 
-  // 6) Persist removed non-zero bucket keys on cursors so sync can enqueue
-  // zero-token retraction rows for any old model keys not regenerated by the
-  // rebuild (e.g. after a model-normalization fix), even across mid-rebuild crashes.
-  if (result.removedBucketKeys.length > 0) {
-    const existing = Array.isArray(cursors.pendingRetractBuckets)
-      ? cursors.pendingRetractBuckets
-      : [];
-    cursors.pendingRetractBuckets = [...new Set([...existing, ...result.removedBucketKeys])];
+  if (ledger && Number(cursors[ledger.cursorKey]?.offset || 0) > 0) {
+    tracked = true;
+    const prev = cursors[ledger.cursorKey];
+    const next = shadow[ledger.cursorKey];
+    if (await isTruncated(path.join(trackerDir, ledger.fileName), prev, next)) {
+      recordHistoryLoss(cursors, sourceId, lossTime(prev.updatedAt));
+      cursors[ledger.cursorKey] = next;
+    }
   }
 
-  return result;
+  const found = countedMessageIds(shadow, sourceId);
+  for (const [id, updatedAt] of countedMessageIds(cursors, sourceId)) {
+    tracked = true;
+    if (!found.has(id)) lostUntil = Math.max(lostUntil, lossTime(updatedAt));
+  }
+
+  if (!tracked && usedHours(cursors, sourceId).length > 0) {
+    // Totals without any record of what they were read from: nothing can be
+    // proven, and reading the logs on top would count them twice.
+    recordHistoryLoss(cursors, sourceId, Infinity);
+    for (const [key, entry] of Object.entries(shadow.files || {})) {
+      if (ownersOf(key, entry).includes(sourceId)) cursors.files[key] = entry;
+    }
+    for (const key of extraCursorKeys) {
+      if (key in shadow) cursors[key] = JSON.parse(JSON.stringify(shadow[key]));
+    }
+  }
+
+  const known = cursors.historyLost?.[sourceId];
+  return known ? Math.max(lostUntil, lossTime(known)) : lostUntil;
+}
+
+function isUsed(totals) {
+  return Object.values(totals || {}).some((value) => Number(value) > 0);
+}
+
+function sumTotals(buckets) {
+  const sum = {
+    input_tokens: 0,
+    cached_input_tokens: 0,
+    output_tokens: 0,
+    reasoning_output_tokens: 0,
+    total_tokens: 0,
+  };
+  for (const bucket of buckets.values()) addTotals(sum, bucket.totals);
+  return sum;
+}
+
+function covers(next, prev) {
+  return Object.keys(prev).every((field) => next[field] >= prev[field]);
+}
+
+function parseProjectKey(key) {
+  const [projectKey, source, ...hour] = key.split("|");
+  return { projectKey, source, hourStart: hour.join("|") };
+}
+
+// hour -> (bucket key -> bucket) for one source.
+function groupByHour(buckets, parseKey, sourceId) {
+  const hours = new Map();
+  for (const [key, bucket] of Object.entries(buckets || {})) {
+    const { source, hourStart } = parseKey(key);
+    if (source !== sourceId || !hourStart || !bucket?.totals) continue;
+    if (!hours.has(hourStart)) hours.set(hourStart, new Map());
+    hours.get(hourStart).set(key, bucket);
+  }
+  return hours;
+}
+
+function usedHours(cursors, sourceId) {
+  return [...groupByHour(cursors.hourly?.buckets, parseBucketKey, sourceId)]
+    .filter(([, buckets]) => isUsed(sumTotals(buckets)))
+    .map(([hour]) => hour);
+}
+
+// Replaces the source's totals in `cursors` by those re-parsed into `shadow`,
+// except for hours that would lose usage. Queues nothing: it leaves
+// `cursors.pendingRequeue[source]` for enqueueRebuiltSource, so that one write
+// of cursors.json commits the rebuild and a crash after it only repeats the
+// enqueueing.
+function settleRebuild({
+  cursors,
+  shadow,
+  sourceId,
+  lostUntil,
+  allowDataLoss,
+  home,
+  env = process.env,
+}) {
+  const hourly = normalizeHourlyState(cursors.hourly);
+  const project = normalizeProjectState(cursors.projectHourly);
+  const nextProject = normalizeProjectState(shadow.projectHourly);
+  const now = Date.now();
+  const mayBeLost = (hour) => {
+    if (allowDataLoss || lostUntil === -Infinity) return false;
+    const ms = Date.parse(hour);
+    // An hour in the future says the clock was off, so time proves nothing.
+    return !(ms > lostUntil + LOSS_MARGIN_MS && ms <= now);
+  };
+  const earlier = cursors.pendingRequeue?.[sourceId];
+  const retract = new Set(earlier?.hourly);
+  const retractProjects = new Map((earlier?.projects || []).map((r) => [JSON.stringify(r), r]));
+  const none = new Map();
+  let keptHours = 0;
+  let keptProjectHours = 0;
+
+  const prevHours = groupByHour(hourly.buckets, parseBucketKey, sourceId);
+  const nextHours = groupByHour(shadow.hourly?.buckets, parseBucketKey, sourceId);
+  for (const hour of new Set([...prevHours.keys(), ...nextHours.keys()])) {
+    const prev = prevHours.get(hour) || none;
+    const next = nextHours.get(hour) || none;
+    for (const [key, bucket] of prev) {
+      if (!isUsed(bucket.totals)) continue;
+      retract.add(key);
+      if (bucket.alignedModel) retract.add(`${sourceId}|${bucket.alignedModel}|${hour}`);
+    }
+    // Cursors of version < 3 queued one row per hour, "unknown" if models were mixed.
+    const groupKey = `${sourceId}|${hour}`;
+    if (hourly.groupQueued[groupKey]) retract.add(`${sourceId}|unknown|${hour}`);
+    delete hourly.groupQueued[groupKey];
+
+    if (mayBeLost(hour) && !covers(sumTotals(next), sumTotals(prev))) {
+      keptHours += 1;
+      for (const bucket of prev.values()) bucket.queuedKey = null;
+      continue;
+    }
+    for (const key of prev.keys()) delete hourly.buckets[key];
+    for (const [key, { totals }] of next) hourly.buckets[key] = { totals, queuedKey: null };
+  }
+
+  for (const [key, meta] of Object.entries(nextProject.projects)) {
+    const current = project.projects[key];
+    if (!current || String(meta.updated_at) > String(current.updated_at)) {
+      project.projects[key] = meta;
+    }
+  }
+  const prevProjectHours = groupByHour(project.buckets, parseProjectKey, sourceId);
+  const nextProjectHours = groupByHour(nextProject.buckets, parseProjectKey, sourceId);
+  const foundProjects = new Set();
+  for (const buckets of nextProjectHours.values()) {
+    for (const key of buckets.keys()) foundProjects.add(parseProjectKey(key).projectKey);
+  }
+  for (const hour of new Set([...prevProjectHours.keys(), ...nextProjectHours.keys()])) {
+    const prev = prevProjectHours.get(hour) || none;
+    const next = nextProjectHours.get(hour) || none;
+    let projectGone = false;
+    for (const [key, bucket] of prev) {
+      const { projectKey } = parseProjectKey(key);
+      if (project.projects[projectKey]?.status === "blocked") {
+        // Not public any more: must not be uploaded again, not even as zero.
+        delete project.buckets[key];
+        prev.delete(key);
+        continue;
+      }
+      if (!isUsed(bucket.totals)) continue;
+      if (!foundProjects.has(projectKey)) projectGone = true;
+      if (!bucket.project_ref) continue;
+      const row = {
+        project_ref: bucket.project_ref,
+        project_key: projectKey,
+        source: sourceId,
+        hour_start: hour,
+      };
+      retractProjects.set(JSON.stringify(row), row);
+    }
+    // The logs can be complete while the repository they ran in is gone, which
+    // leaves usage in this hour that no project claims.
+    const nextSum = sumTotals(next);
+    const unclaimed = sumTotals(nextHours.get(hour) || none).total_tokens > nextSum.total_tokens;
+    if (
+      !allowDataLoss &&
+      ((projectGone && unclaimed) || (mayBeLost(hour) && !covers(nextSum, sumTotals(prev))))
+    ) {
+      keptProjectHours += 1;
+      for (const bucket of prev.values()) bucket.queuedKey = null;
+      continue;
+    }
+    for (const key of prev.keys()) delete project.buckets[key];
+    for (const [key, bucket] of next) project.buckets[key] = { ...bucket, queuedKey: null };
+  }
+
+  cursors.hourly = hourly;
+  cursors.projectHourly = project;
+  if (allowDataLoss || lostUntil === -Infinity || keptHours + keptProjectHours === 0) {
+    // Every total now comes from the logs at hand: their progress is the new
+    // baseline and earlier losses no longer matter.
+    scrubProgress({ cursors, sourceId, home, env });
+    const ownersOf = createFileOwnerLookup({ home, env });
+    for (const [key, entry] of Object.entries(shadow.files || {})) {
+      if (ownersOf(key, entry).includes(sourceId)) cursors.files[key] = entry;
+    }
+    for (const key of SOURCES[sourceId].extraCursorKeys || []) {
+      if (key in shadow) cursors[key] = shadow[key];
+    }
+    if (cursors.historyLost) delete cursors.historyLost[sourceId];
+  }
+  cursors.pendingRequeue = {
+    ...cursors.pendingRequeue,
+    [sourceId]: { hourly: [...retract], projects: [...retractProjects.values()] },
+  };
+  return { keptHours, keptProjectHours };
 }
 
 module.exports = {
   scrubSourceCursors,
   listSupportedSources,
   normalizeRebuildSourceId,
+  snapshotProgress,
+  recordTruncatedLogs,
+  reconcileProgress,
+  settleRebuild,
+  usedHours,
 };

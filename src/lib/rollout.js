@@ -2087,6 +2087,62 @@ async function enqueueRetractedBuckets({ queuePath, hourlyState, retractedBucket
   return toAppend.length;
 }
 
+// Queues every bucket of a source after a rebuild, plus a zero row for each
+// previously uploaded key that no longer carries usage.
+async function enqueueRebuiltSource({
+  queuePath,
+  projectQueuePath,
+  hourlyState,
+  projectState,
+  source,
+  retract,
+}) {
+  const zero = initTotals();
+  const keys = Object.keys(hourlyState.buckets).filter((k) => parseBucketKey(k).source === source);
+  let queued = await enqueueTouchedBuckets({
+    queuePath,
+    hourlyState,
+    touchedBuckets: new Set(keys),
+  });
+
+  // The rows written above: "unknown" is folded into a named model of the same
+  // hour, or uploaded under the model it is aligned with.
+  const namedHours = new Set();
+  for (const key of keys) {
+    const { model, hourStart } = parseBucketKey(key);
+    if (model !== DEFAULT_MODEL) namedHours.add(hourStart);
+  }
+  const live = new Set();
+  for (const key of keys) {
+    const { model, hourStart } = parseBucketKey(key);
+    if (model !== DEFAULT_MODEL) live.add(key);
+    else if (!namedHours.has(hourStart)) {
+      live.add(bucketKey(source, hourlyState.buckets[key].alignedModel, hourStart));
+    }
+  }
+  const rows = [];
+  for (const key of retract?.hourly || []) {
+    if (live.has(key)) continue;
+    const { model, hourStart } = parseBucketKey(key);
+    rows.push(hourlyQueueLine(source, model, hourStart, zero));
+  }
+  await appendJsonlLines(queuePath, rows);
+  queued += rows.length;
+
+  await enqueueTouchedProjectBuckets({
+    projectQueuePath,
+    projectState,
+    projectTouchedBuckets: new Set(
+      Object.keys(projectState.buckets).filter((k) => projectState.buckets[k]?.source === source),
+    ),
+  });
+  const projectRows = (retract?.projects || [])
+    .filter((r) => !projectState.buckets[projectBucketKey(r.project_key, source, r.hour_start)])
+    .map((r) => JSON.stringify({ ...r, ...tokenFields(zero) }));
+  await appendJsonlLines(projectQueuePath, projectRows);
+  return queued;
+}
+
 async function enqueueTouchedProjectBuckets({
   projectQueuePath,
   projectState,
@@ -2230,8 +2286,9 @@ function normalizeHourlyState(raw) {
       const hourStart = parsed.hourStart;
       if (!hourStart) continue;
       const source = normalizeSourceInput(parsed.source) || DEFAULT_SOURCE;
-      const normalizedKey = bucketKey(source, DEFAULT_MODEL, hourStart);
-      buckets[normalizedKey] = value;
+      // Version 1 keys carry no model. One that does is kept apart, otherwise
+      // the models of an hour would overwrite each other here.
+      buckets[bucketKey(source, parsed.model, hourStart)] = value;
       if (value?.queuedKey) {
         groupQueued[groupBucketKey(source, hourStart)] = value.queuedKey;
       }
@@ -3099,6 +3156,9 @@ module.exports = {
   bucketKey,
   enqueueTouchedBuckets,
   enqueueRetractedBuckets,
+  enqueueRebuiltSource,
+  normalizeProjectState,
+  parseBucketKey,
   toUtcHalfHourStart,
   // Exported for the token-conservation property test (see
   // test/parser-total-conservation.test.js and AGENTS.md "新 AI CLI Source

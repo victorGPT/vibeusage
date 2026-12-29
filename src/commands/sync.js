@@ -8,6 +8,11 @@ const {
   scrubSourceCursors,
   listSupportedSources,
   normalizeRebuildSourceId,
+  snapshotProgress,
+  recordTruncatedLogs,
+  reconcileProgress,
+  settleRebuild,
+  usedHours,
 } = require("../lib/cursor-scrub");
 const { resolveAntigravityBrainDirs } = require("../lib/antigravity-config");
 const {
@@ -27,11 +32,14 @@ const {
   parsePiIncremental,
   parseOpencodeIncremental,
   normalizeHourlyState,
+  normalizeProjectState,
+  parseBucketKey,
   getHourlyBucket,
   addTotals,
   bucketKey,
   enqueueTouchedBuckets,
   enqueueRetractedBuckets,
+  enqueueRebuiltSource,
   toUtcHalfHourStart,
 } = require("../lib/rollout");
 const { drainQueueToCloud } = require("../lib/uploader");
@@ -81,26 +89,14 @@ async function cmdSync(argv) {
     const cursors = (await readJson(cursorsPath)) || { version: 1, files: {}, updatedAt: null };
 
     if (opts.rebuild) {
-      const scrub = scrubSourceCursors({
-        cursors,
-        sourceId: opts.rebuild,
-        home,
-        env: process.env,
-      });
-      // Persist the cleared cursors before parsing begins. If we crash mid-
-      // rebuild, the next sync resumes from a clean state for this source
-      // rather than re-accumulating onto cached totals (the original bug).
+      // Only the intent is persisted. The previous totals stay in place until
+      // the re-parse is settled, so after a crash the next sync starts the
+      // rebuild over from an intact state.
+      cursors.pendingRebuild = {
+        ...cursors.pendingRebuild,
+        [opts.rebuild]: { allowDataLoss: opts.allowDataLoss },
+      };
       await writeJson(cursorsPath, cursors);
-      process.stdout.write(
-        `Rebuilding source=${scrub.sourceId}: cleared ${scrub.filesRemoved} file ` +
-          `cursors, ${scrub.bucketsRemoved} hourly buckets, ` +
-          `${scrub.projectBucketsRemoved} project buckets, ` +
-          `${scrub.groupsRemoved} groupQueued entries` +
-          (scrub.extraCursorsCleared.length
-            ? `, ${scrub.extraCursorsCleared.join("+")}`
-            : "") +
-          `.\n`,
-      );
     }
 
     const uploadThrottle = normalizeUploadState(await readJson(uploadThrottlePath));
@@ -119,6 +115,41 @@ async function cmdSync(argv) {
     const xdgDataHome = process.env.XDG_DATA_HOME || path.join(home, ".local", "share");
     const opencodeHome = process.env.OPENCODE_HOME || path.join(xdgDataHome, "opencode");
     const opencodeDbPath = path.join(opencodeHome, "opencode.db");
+
+    const parseSource = createSourceParser({
+      trackerDir,
+      codexSessionsDir: path.join(codexHome, "sessions"),
+      codeSessionsDir: path.join(codeHome, "sessions"),
+      claudeProjectsDir,
+      geminiTmpDir,
+      antigravityBrainDirs,
+      kimiSessionsDir,
+      kimiCodeSessionsDir: path.join(kimiCodeHome, "sessions"),
+      piSessionsDir,
+      opencodeDbPath,
+    });
+    // Each pending rebuild is first re-parsed from scratch into a copy; the
+    // regular parse below then brings the previous totals up to date, and
+    // finishRebuilds compares the two.
+    const rebuilds = [];
+    for (const [sourceId, intent] of Object.entries(cursors.pendingRebuild || {})) {
+      if (!listSupportedSources().includes(sourceId)) continue;
+      rebuilds.push(
+        await startRebuild({
+          cursors,
+          sourceId,
+          allowDataLoss: Boolean(intent?.allowDataLoss),
+          parseSource,
+          trackerDir,
+          home,
+          quiet: opts.auto,
+        }),
+      );
+    }
+    const progressBefore = snapshotProgress(cursors);
+    // The OpenClaw ledger is only read on request; a rebuild left over from an
+    // interrupted sync is one.
+    const readOpenclaw = opts.fromOpenclaw || rebuilds.some((r) => r.sourceId === "openclaw");
 
     const sources = [
       { source: "codex", sessionsDir: path.join(codexHome, "sessions") },
@@ -164,7 +195,7 @@ async function cmdSync(argv) {
       queuePath,
     });
 
-    const openclawResult = opts.fromOpenclaw
+    const openclawResult = readOpenclaw
       ? await parseOpenclawSanitizedLedger({
           trackerDir,
           cursors,
@@ -313,8 +344,41 @@ async function cmdSync(argv) {
       source: "opencode",
     });
 
+    await recordTruncatedLogs({ before: progressBefore, cursors, trackerDir, home });
+
+    const rebuildReports = await finishRebuilds({
+      rebuilds,
+      cursors,
+      parseSource,
+      queuePath,
+      projectQueuePath,
+      opencodeStatus: opencodeResult.sqliteStatus,
+      home,
+    });
+    let rebuiltBucketsQueued = 0;
+    if (cursors.pendingRequeue) {
+      // Commit first: from here on a crash can only repeat the rows below.
+      await writeJson(cursorsPath, cursors);
+      cursors.hourly = normalizeHourlyState(cursors.hourly);
+      cursors.projectHourly = normalizeProjectState(cursors.projectHourly);
+      for (const [source, retract] of Object.entries(cursors.pendingRequeue)) {
+        rebuiltBucketsQueued += await enqueueRebuiltSource({
+          queuePath,
+          projectQueuePath,
+          hourlyState: cursors.hourly,
+          projectState: cursors.projectHourly,
+          source,
+          retract,
+        });
+      }
+      delete cursors.pendingRequeue;
+    }
+
+    // Left behind by an unfinished rebuild of 0.8.1 / 0.8.2, which dropped the
+    // previous totals: only a bucket whose hour has been counted again can be
+    // told apart from one whose logs are gone.
     const deferredRetractSources = new Set();
-    if (!opts.fromOpenclaw) {
+    if (!readOpenclaw) {
       deferredRetractSources.add("openclaw");
     }
     if (
@@ -328,13 +392,20 @@ async function cmdSync(argv) {
     if (Array.isArray(cursors.pendingRetractBuckets) && cursors.pendingRetractBuckets.length > 0) {
       const readyKeys = [];
       const deferredKeys = [];
+      const countedHours = new Set(
+        Object.entries(cursors.hourly?.buckets || {})
+          .filter(([, bucket]) => Number(bucket?.totals?.total_tokens) > 0)
+          .map(([key]) => parseBucketKey(key))
+          .map(({ source, hourStart }) => `${source}|${hourStart}`),
+      );
       for (const key of cursors.pendingRetractBuckets) {
         const sep = typeof key === "string" ? key.indexOf("|") : -1;
         const keySource = sep > 0 ? key.slice(0, sep).trim().toLowerCase() : "";
         if (keySource && deferredRetractSources.has(keySource)) {
           deferredKeys.push(key);
         } else {
-          readyKeys.push(key);
+          const { source, hourStart } = parseBucketKey(key);
+          if (countedHours.has(`${source}|${hourStart}`)) readyKeys.push(key);
         }
       }
       if (readyKeys.length > 0) {
@@ -370,6 +441,9 @@ async function cmdSync(argv) {
     await writeJson(cursorsPath, cursors);
 
     progress?.stop();
+    if (!opts.auto) {
+      for (const report of rebuildReports) process.stdout.write(formatRebuildReport(report));
+    }
 
     const runtime = resolveRuntimeConfig({ config: config || {}, env: process.env });
     const deviceToken = runtime.deviceToken;
@@ -539,6 +613,7 @@ async function cmdSync(argv) {
         kimiResult.bucketsQueued +
         piResult.bucketsQueued +
         opencodeResult.bucketsQueued +
+        rebuiltBucketsQueued +
         retractedBucketsQueued;
       process.stdout.write(
         [
@@ -583,6 +658,7 @@ function parseArgs(argv) {
     fromOpenclaw: false,
     drain: false,
     rebuild: null,
+    allowDataLoss: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -591,6 +667,7 @@ function parseArgs(argv) {
     else if (a === "--from-retry") out.fromRetry = true;
     else if (a === "--from-openclaw") out.fromOpenclaw = true;
     else if (a === "--drain") out.drain = true;
+    else if (a === "--allow-data-loss") out.allowDataLoss = true;
     else if (a === "--rebuild") {
       const v = argv[++i];
       if (!v || v.startsWith("--")) {
@@ -602,6 +679,9 @@ function parseArgs(argv) {
       if (!v) throw new Error("--rebuild= requires a source id");
       out.rebuild = v;
     } else throw new Error(`Unknown option: ${a}`);
+  }
+  if (out.allowDataLoss && !out.rebuild) {
+    throw new Error("--allow-data-loss only applies to --rebuild <source>");
   }
   if (out.rebuild) {
     out.rebuild = normalizeRebuildSourceId(out.rebuild);
@@ -616,16 +696,192 @@ function parseArgs(argv) {
     out.drain = true;
     // OpenClaw is the only source whose ledger parsing is gated behind an
     // explicit flag (see sync flow's `opts.fromOpenclaw ? parseOpenclaw... : noop`).
-    // A `--rebuild=openclaw` that doesn't also turn that flag on would scrub
-    // the OpenClaw cursors and persist the cleared state without ever re-
-    // aggregating from the ledger — leaving totals stale until a later
-    // plugin-triggered sync. Force the flag so rebuild actually rebuilds.
+    // Force the flag so a rebuild leaves the same trigger marker.
     if (out.rebuild === "openclaw") out.fromOpenclaw = true;
   }
   return out;
 }
 
 module.exports = { cmdSync };
+
+// Parses one source with the parser the regular sync uses for it.
+function createSourceParser({
+  trackerDir,
+  codexSessionsDir,
+  codeSessionsDir,
+  claudeProjectsDir,
+  geminiTmpDir,
+  antigravityBrainDirs,
+  kimiSessionsDir,
+  kimiCodeSessionsDir,
+  piSessionsDir,
+  opencodeDbPath,
+}) {
+  const rollouts = async (source, dir) =>
+    (await listRolloutFiles(dir)).map((filePath) => ({ path: filePath, source }));
+  const parsers = {
+    codex: async (io) =>
+      parseRolloutIncremental({ ...io, rolloutFiles: await rollouts("codex", codexSessionsDir) }),
+    // When both share a directory the regular sync attributes it to codex.
+    "every-code": async (io) =>
+      parseRolloutIncremental({
+        ...io,
+        rolloutFiles:
+          codeSessionsDir === codexSessionsDir ? [] : await rollouts("every-code", codeSessionsDir),
+      }),
+    claude: async (io) =>
+      parseClaudeIncremental({
+        ...io,
+        projectFiles: await listClaudeProjectFiles(claudeProjectsDir),
+        source: "claude",
+      }),
+    gemini: async (io) =>
+      parseGeminiIncremental({
+        ...io,
+        sessionFiles: await listGeminiSessionFiles(geminiTmpDir),
+        source: "gemini",
+      }),
+    antigravity: async (io) =>
+      parseAntigravityIncremental({
+        ...io,
+        sessionFiles: await listAntigravityTranscriptFiles(antigravityBrainDirs),
+        source: "antigravity",
+      }),
+    kimi: async (io) =>
+      parseKimiIncremental({
+        ...io,
+        sessionFiles: [
+          ...(await listKimiSessionFiles(kimiSessionsDir)),
+          ...(await listKimiCodeSessionFiles(kimiCodeSessionsDir)),
+        ],
+        source: "kimi",
+      }),
+    pi: async (io) =>
+      parsePiIncremental({
+        ...io,
+        sessionFiles: await listPiSessionFiles(piSessionsDir),
+        source: "pi",
+      }),
+    opencode: (io) => parseOpencodeIncremental({ ...io, opencodeDbPath, source: "opencode" }),
+    hermes: (io) => parseHermesUsageLedger({ ...io, trackerDir }),
+    openclaw: (io) => parseOpenclawSanitizedLedger({ ...io, trackerDir }),
+  };
+  return (sourceId, io) => parsers[sourceId](io);
+}
+
+function isReadFailure(sqliteStatus) {
+  return sqliteStatus === "query-failed" || sqliteStatus === "missing-sqlite3";
+}
+
+async function startRebuild({
+  cursors,
+  sourceId,
+  allowDataLoss,
+  parseSource,
+  trackerDir,
+  home,
+  quiet,
+}) {
+  const shadow = JSON.parse(JSON.stringify(cursors));
+  const scrub = scrubSourceCursors({ cursors: shadow, sourceId, home, env: process.env });
+  if (!quiet) {
+    process.stdout.write(
+      `Rebuilding source=${sourceId}: re-reading its logs from scratch ` +
+        `(${scrub.filesRemoved} files, ${scrub.bucketsRemoved} hourly buckets and ` +
+        `${scrub.projectBucketsRemoved} project buckets so far).\n`,
+    );
+  }
+  // The parsers queue what they count; rows of the copy must never be uploaded.
+  const scratchDir = path.join(trackerDir, "rebuild.tmp");
+  const reparse = async () => {
+    try {
+      return await parseSource(sourceId, {
+        cursors: shadow,
+        queuePath: path.join(scratchDir, "queue.jsonl"),
+        projectQueuePath: path.join(scratchDir, "project.queue.jsonl"),
+      });
+    } finally {
+      await fs.rm(scratchDir, { recursive: true, force: true });
+    }
+  };
+  await ensureDir(scratchDir);
+  const failed = isReadFailure((await reparse()).sqliteStatus);
+  // After a failed read there is nothing to compare with yet.
+  const lostUntil =
+    failed && !allowDataLoss
+      ? Infinity
+      : await reconcileProgress({ cursors, shadow, sourceId, trackerDir, home, env: process.env });
+  return { sourceId, allowDataLoss, shadow, reparse, failed, lostUntil };
+}
+
+const REBUILD_CATCH_UP_LIMIT = 20;
+
+async function finishRebuilds({
+  rebuilds,
+  cursors,
+  parseSource,
+  queuePath,
+  projectQueuePath,
+  opencodeStatus,
+  home,
+}) {
+  const reports = [];
+  for (const { sourceId, allowDataLoss, shadow, reparse, failed, lostUntil } of rebuilds) {
+    let readFailed = failed || (sourceId === "opencode" && isReadFailure(opencodeStatus));
+    // Logs may have grown between the two parses. Both must have seen the same
+    // data, or usage would be lost or counted twice where they are mixed.
+    let settled = false;
+    for (let i = 0; !settled && !readFailed && i < REBUILD_CATCH_UP_LIMIT; i++) {
+      const again = await reparse();
+      settled = again.bucketsQueued === 0;
+      if (!settled) {
+        const caughtUp = await parseSource(sourceId, { cursors, queuePath, projectQueuePath });
+        readFailed = isReadFailure(caughtUp.sqliteStatus);
+      }
+      readFailed ||= isReadFailure(again.sqliteStatus);
+    }
+    if ((readFailed || !settled) && !allowDataLoss) {
+      // Nothing has been replaced; the next sync tries again.
+      reports.push({
+        sourceId,
+        keptHours: usedHours(cursors, sourceId).length,
+        keptProjectHours: 0,
+        unfinished: readFailed ? "its database could not be read" : "its logs kept changing",
+      });
+      continue;
+    }
+    reports.push({
+      sourceId,
+      ...settleRebuild({
+        cursors,
+        shadow,
+        sourceId,
+        lostUntil,
+        allowDataLoss,
+        home,
+        env: process.env,
+      }),
+    });
+    delete cursors.pendingRebuild[sourceId];
+  }
+  if (cursors.pendingRebuild && Object.keys(cursors.pendingRebuild).length === 0) {
+    delete cursors.pendingRebuild;
+  }
+  return reports;
+}
+
+function formatRebuildReport({ sourceId, keptHours, keptProjectHours, unfinished }) {
+  if (!unfinished && keptHours + keptProjectHours === 0) return "";
+  const reason = unfinished
+    ? `${unfinished}. The rebuild will be retried on the next sync.`
+    : "the logs or repositories they came from are missing or incomplete.";
+  return (
+    `Kept the previous ${sourceId} usage of ${keptHours} hour buckets ` +
+    `(and ${keptProjectHours} project hour buckets), 30 minutes each: ${reason}\n` +
+    `To discard it and count only the logs that are still there: ` +
+    `vibeusage sync --rebuild ${sourceId} --allow-data-loss\n`
+  );
+}
 
 async function parseHermesUsageLedger({ trackerDir, cursors, queuePath }) {
   const ledgerCursor =
