@@ -8,7 +8,6 @@ touches:
   - scripts/acceptance/openrouter-pricing-sync.cjs
   - test/pricing-sync-auto-alias.test.js
   - docs/repo-sitemap.md
-  - openspec/changes/2026-03-28-refactor-model-identity-before-pricing/
   - docs/coordination/index.yaml
   - docs/coordination/tasks/PRICE-006.yaml
 notes:

@@ -11,7 +11,6 @@ touches:
   - test/pricing-sync-auto-alias.test.js
   - test/insforge-esm-artifacts.test.js
   - test/usage-pagination-order.test.js
-  - openspec/changes/2026-03-28-refactor-pricing-sync-esm/tasks.md
 notes:
   - "DECISION: This follow-up only reduces residual fallbacks that still have a single unambiguous pricing target."
   - "DECISION: Ambiguous names such as kimi-for-coding and gemini-3-pro stay on fallback until the upstream usage name becomes specific enough."

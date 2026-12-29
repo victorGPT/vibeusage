@@ -11,7 +11,6 @@ touches:
   - scripts/ops/pricing-alias-diagnostics.sql
   - scripts/ops/pricing-sync-health.sql
   - docs/ops/pricing-sync-health.md
-  - openspec/changes/2026-03-28-refactor-model-identity-before-pricing/
   - docs/coordination/index.yaml
   - docs/coordination/tasks/PRICE-003.yaml
 notes:
