@@ -4,6 +4,32 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-29
+
+After upgrading, run `npx --yes vibeusage@0.8.2 init` once. Background syncs run from a local copy of the CLI that only `init` refreshes.
+
+### Fixed
+
+- **Usage is no longer lost when a log is read mid-write.** Sync could move past a line that was still being written and never count it (Codex, Every Code, Claude Code, Kimi, OpenClaw), and could count Kimi lines twice if they were appended during the read. Incremental log reads now stop after the last complete line and pick up the rest on the next sync. A complete last line without a trailing newline is counted right away, once. (#258)
+- **Damaged rows no longer hold up or corrupt uploads.** A row cut short by a crash no longer takes the complete row after it down with it, rows with an invalid time are skipped, and token counts are always sent as non-negative integers, so one bad row cannot get a whole batch rejected. (#258)
+- **Kimi forks, Codex projects and invalid timestamps.** A Kimi fork synced before its fork marker was written is no longer counted twice, Codex sessions keep their project when sync resumes partway through a log, and an out-of-range timestamp no longer aborts the sync. (#258)
+- **`init` and `uninstall` preserve your config.** (#263)
+  - Codex / Every Code: only the top-level `notify` is changed, never one inside a table such as `[profiles.x]` or a multi-line string. `uninstall` restores the value that install replaced, exactly as written, and keeps third-party wrappers around `notify`.
+  - Gemini: a `settings.json` that is not plain JSON (for example, one with comments) is left untouched and reported as unreadable instead of being overwritten. Your own hook is kept even if it is named `vibeusage-tracker`.
+  - Kimi: an existing `hooks = [...]` array is extended in place, so `config.toml` stays valid.
+  - Hermes: large integers, values such as `0022` and comments on emptied lists survive edits to `config.yaml`, and a partly installed plugin can be uninstalled.
+  - Edits to these files, and to Antigravity's hooks file, follow symlinks, keep file permissions and are atomic, so a crash cannot leave a half-written file.
+- **`init --dry-run` lists Claude Code and Kimi correctly** when their integration would be installed, instead of showing them as skipped. (#263)
+
+### Changed
+
+- **`uninstall` puts Gemini's `tools.enableHooks` back** to what it was before `init` (on, off or unset) instead of leaving it on. This applies when 0.8.2 or later turned it on. (#263)
+
+### Known limitations
+
+- **Some usage missed by 0.8.1 or earlier cannot be recovered.** If an older version already read past a half-written line, 0.8.2 can recover it only in some cases. Upgrading does not backfill past undercounts.
+- **Config already altered by 0.8.1 or earlier is not repaired.** For example, Gemini hooks that `init` switched on stay on, and a `notify` it replaced inside a Codex `[profiles.x]` table stays replaced, even after `uninstall`. To recover the old value, look in the `settings.json.bak.*` or `config.toml.bak.*` files next to the config.
+
 ## [0.8.1] - 2026-12-14
 
 ### Fixed
