@@ -1098,7 +1098,8 @@ async function parseKimiFile({
   projectRef,
   projectKey,
 }) {
-  const tail = new JsonlTail(filePath, startOffset);
+  // Cursors written by <= 0.8.1 have no `sinceFork`.
+  const tail = new JsonlTail(filePath, startOffset, { legacyCursor: !prevCursor?.sinceFork });
 
   // Kimi Code /fork copies the parent's wire verbatim and closes the copy with a `forked`
   // record (upstream sessionLifecycleService.ts copyAgentWire / appendForkedMarker), so usage

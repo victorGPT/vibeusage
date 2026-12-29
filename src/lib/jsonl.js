@@ -20,13 +20,16 @@ const BACKTRACK_CHUNK_BYTES = 64 * 1024;
  * those versions skipped half-written lines. If that line is still unfinished
  * it was never counted, so it is read from its start. If it has been finished
  * since, only the caller can tell whether it was counted: `wasSkipped(line)`.
+ * A caller that cannot tell sets `legacyCursor` for such cursors, so that they
+ * move back to the line start even if nothing was appended since.
  */
 class JsonlTail {
-  constructor(filePath, startOffset = 0, { wasSkipped = () => false } = {}) {
+  constructor(filePath, startOffset = 0, { wasSkipped = () => false, legacyCursor = false } = {}) {
     this.filePath = filePath;
     this.endOffset = Math.max(0, Number(startOffset) || 0);
     this.size = 0;
     this.wasSkipped = wasSkipped;
+    this.legacyCursor = legacyCursor;
   }
 
   async *lines() {
@@ -36,12 +39,11 @@ class JsonlTail {
     });
     if (!st || !st.isFile()) return;
     this.size = st.size;
-    if (this.endOffset >= st.size) {
-      this.endOffset = st.size;
-      return;
-    }
+    this.endOffset = Math.min(this.endOffset, st.size);
+    // Unchanged files are the common case and must not cost an open().
+    if (this.endOffset === st.size && !this.legacyCursor) return;
     if (this.endOffset > 0) this.endOffset = await this.resolveResumeOffset(this.endOffset);
-    yield* this.read();
+    if (this.endOffset < st.size) yield* this.read();
   }
 
   async *read() {

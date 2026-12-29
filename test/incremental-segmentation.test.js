@@ -495,7 +495,14 @@ test("every byte position is a safe cut, including inside multi-byte characters"
 });
 
 // Cursors written by <= 0.8.1 sit at the file size, i.e. possibly mid-line.
-async function resumeFromLegacyCursor({ parse, filesKey, lines, cutInLastLine, extra }) {
+async function resumeFromLegacyCursor({
+  parse,
+  filesKey,
+  lines,
+  cutInLastLine,
+  extra,
+  syncWhileHalf = false,
+}) {
   return withTempDir(async (dir) => {
     const logPath = path.join(dir, "log.jsonl");
     const queuePath = path.join(dir, "queue.jsonl");
@@ -509,6 +516,7 @@ async function resumeFromLegacyCursor({ parse, filesKey, lines, cutInLastLine, e
     cursor.offset = (await fs.stat(logPath)).size;
     delete cursor.sinceFork;
     Object.assign(cursor, extra);
+    if (syncWhileHalf) await run();
     await fs.appendFile(logPath, last.subarray(cutInLastLine));
     await run();
     await run();
@@ -561,6 +569,33 @@ test("upgrade: a line an old cursor skipped is recovered, one it already counted
     }),
     10,
   );
+});
+
+test("upgrade: a line still half-written at the first sync is counted once it is finished", async () => {
+  const kimiLine = (n) =>
+    JSON.stringify({
+      type: "usage.record",
+      model: "k",
+      time: Date.parse(HOURS[0]),
+      usage: { inputOther: n },
+    });
+  const cases = {
+    codex: [rollout.parseRolloutIncremental, "rolloutFiles", [codexLine(10, 10), codexLine(20, 30)]],
+    claude: [rollout.parseClaudeIncremental, "projectFiles", [claudeLine("m1", 10), claudeLine("m2", 20)]],
+    kimi: [rollout.parseKimiIncremental, "sessionFiles", [kimiLine(10), kimiLine(20)]],
+  };
+  for (const [name, [parse, filesKey, lines]] of Object.entries(cases)) {
+    for (let cutInLastLine = 1; cutInLastLine < lines[1].length; cutInLastLine += 1) {
+      const total = await resumeFromLegacyCursor({
+        parse,
+        filesKey,
+        lines,
+        cutInLastLine,
+        syncWhileHalf: true,
+      });
+      assert.equal(total, 30, `[${name}] cut=${cutInLastLine}`);
+    }
+  }
 });
 
 test("out-of-range timestamps are skipped instead of aborting the sync", async () => {
