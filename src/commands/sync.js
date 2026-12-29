@@ -35,6 +35,7 @@ const {
   toUtcHalfHourStart,
 } = require("../lib/rollout");
 const { drainQueueToCloud } = require("../lib/uploader");
+const { toTokenCount } = require("../lib/queue-rows");
 const { readOpenclawUsageLedger } = require("../lib/openclaw-usage-ledger");
 const { readHermesUsageLedger } = require("../lib/hermes-usage-ledger");
 const { collectLocalSubscriptions } = require("../lib/subscriptions");
@@ -646,14 +647,11 @@ async function parseHermesUsageLedger({ trackerDir, cursors, queuePath }) {
       typeof event.model === "string" && event.model.trim() ? event.model.trim() : "unknown";
     const source = "hermes";
     const delta = {
-      input_tokens: Math.max(
-        0,
-        Number(event.input_tokens || 0) + Number(event.cache_write_tokens || 0),
-      ),
-      cached_input_tokens: Math.max(0, Number(event.cache_read_tokens || 0)),
-      output_tokens: Math.max(0, Number(event.output_tokens || 0)),
-      reasoning_output_tokens: Math.max(0, Number(event.reasoning_tokens || 0)),
-      total_tokens: Math.max(0, Number(event.total_tokens || 0)),
+      input_tokens: toTokenCount(event.input_tokens) + toTokenCount(event.cache_write_tokens),
+      cached_input_tokens: toTokenCount(event.cache_read_tokens),
+      output_tokens: toTokenCount(event.output_tokens),
+      reasoning_output_tokens: toTokenCount(event.reasoning_tokens),
+      total_tokens: toTokenCount(event.total_tokens),
     };
 
     if (
@@ -733,11 +731,11 @@ async function parseOpenclawSanitizedLedger({ trackerDir, cursors, queuePath }) 
     const source =
       typeof event.source === "string" && event.source.trim() ? event.source.trim() : "openclaw";
     const delta = {
-      input_tokens: Math.max(0, Number(event.inputTokens || 0)),
-      cached_input_tokens: Math.max(0, Number(event.cachedInputTokens || 0)),
-      output_tokens: Math.max(0, Number(event.outputTokens || 0)),
-      reasoning_output_tokens: Math.max(0, Number(event.reasoningOutputTokens || 0)),
-      total_tokens: Math.max(0, Number(event.totalTokens || 0)),
+      input_tokens: toTokenCount(event.inputTokens),
+      cached_input_tokens: toTokenCount(event.cachedInputTokens),
+      output_tokens: toTokenCount(event.outputTokens),
+      reasoning_output_tokens: toTokenCount(event.reasoningOutputTokens),
+      total_tokens: toTokenCount(event.totalTokens),
     };
 
     if (

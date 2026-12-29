@@ -252,14 +252,14 @@ test("antigravity cursor resume: incremental append, partial trailing line, and 
       }),
     ]);
 
-    // Append an incomplete line without newline; parser must leave it for next sync
+    // Append half a line; parser must leave it for next sync
     const partialCheckpoint = checkpointStep({
       stepIndex: 2,
       inputTokens: 5,
       cacheReadTokens: 40,
       outputTokens: 15,
     });
-    await fs.appendFile(transcriptPath, partialCheckpoint, "utf8");
+    await fs.appendFile(transcriptPath, partialCheckpoint.slice(0, 40), "utf8");
 
     const queuePath = path.join(dir, "queue.jsonl");
     const cursors = { version: 1, files: {} };
@@ -273,8 +273,8 @@ test("antigravity cursor resume: incremental append, partial trailing line, and 
     let row = lastRow(await readJsonLines(queuePath));
     assert.equal(row.total_tokens, 40);
 
-    // Finish flushing the newline so the checkpoint becomes a complete line on sync 2
-    await fs.appendFile(transcriptPath, "\n", "utf8");
+    // Finish flushing the line so the checkpoint is counted on sync 2
+    await fs.appendFile(transcriptPath, `${partialCheckpoint.slice(40)}\n`, "utf8");
     const sync2 = await parseAntigravityIncremental({
       sessionFiles: [transcriptPath],
       cursors,
