@@ -129,6 +129,13 @@ describe("LeaderboardPage", () => {
     expect(api.getLeaderboard.mock.calls.every(([args]) => args.period === "total" && args.metric === "all")).toBe(true);
   });
 
+  it("has no Year board, so ?period=year reads the week", async () => {
+    renderPage("/leaderboard?period=year");
+    await rankings();
+    expect(screen.getByRole("radio", { name: "Week" })).toHaveAttribute("aria-checked", "true");
+    expect(api.getLeaderboard.mock.calls.every(([args]) => args.period === "week")).toBe(true);
+  });
+
   it("shows my rank and the gap to the rank above in the small screen", async () => {
     renderPage();
     const mine = await screen.findByRole("region", { name: "My rank" });

@@ -1,12 +1,22 @@
 import { copy } from "#src/lib/copy.ts";
 
-import type { DailyRow, DateKey, UsagePeriod } from "./types";
+import type { DailyRow, DateKey, LeaderboardPeriod, UsagePeriod } from "./types";
 
 export type Option<T extends string> = { value: T; label: string };
 
 export function periodOptions(): Option<UsagePeriod>[] {
   return [
     { value: "day", label: copy("vu1.period.day") },
+    { value: "week", label: copy("vu1.period.week") },
+    { value: "month", label: copy("vu1.period.month") },
+    { value: "year", label: copy("vu1.period.year") },
+    { value: "total", label: copy("vu1.period.total") },
+  ];
+}
+
+// The periods the leaderboard endpoint ranks; it has no day or year board.
+export function leaderboardPeriodOptions(): Option<LeaderboardPeriod>[] {
+  return [
     { value: "week", label: copy("vu1.period.week") },
     { value: "month", label: copy("vu1.period.month") },
     { value: "total", label: copy("vu1.period.total") },
