@@ -173,7 +173,8 @@ async function removeClaudePluginConfig({
       ["plugin", "marketplace", "remove", CLAUDE_PLUGIN_MARKETPLACE_NAME],
       env,
     );
-    if (removeMarketplaceResult.skippedReason && removeMarketplaceResult.skippedReason !== "claude-cli-error") {
+    // Keep our directory when the registration survives, so Claude never points at a missing path.
+    if (removeMarketplaceResult.skippedReason) {
       return { removed: changed, ...paths, ...removeMarketplaceResult };
     }
     changed = true;
@@ -312,12 +313,15 @@ function unreadableState(paths, detail) {
   };
 }
 
+// Claude Code records a local marketplace as "directory" (seen in 2.1.358); "path" is the older form.
+const LOCAL_MARKETPLACE_SOURCES = new Set(["directory", "path"]);
+
 function marketplaceMatchesPath({ marketplaceEntry, marketplaceDir } = {}) {
   if (!marketplaceEntry || typeof marketplaceEntry !== "object") return false;
 
   const source = marketplaceEntry.source;
   if (!source || typeof source !== "object") return false;
-  if (source.source !== "path") return false;
+  if (!LOCAL_MARKETPLACE_SOURCES.has(source.source)) return false;
   if (typeof source.path !== "string" || source.path.length === 0) return false;
 
   return path.resolve(source.path) === path.resolve(marketplaceDir);

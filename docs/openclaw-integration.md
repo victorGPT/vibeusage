@@ -52,9 +52,22 @@ Typical local artifacts:
 ## Operator flow
 
 1. Run `npx vibeusage init`
-2. Restart OpenClaw gateway so the linked plugin is activated
-3. Run a real OpenClaw turn
-4. Run `npx vibeusage sync --from-openclaw`
+2. If init reports that OpenClaw needs your confirmation, follow "Source confirmation" below
+3. Restart OpenClaw gateway so the linked plugin is activated
+4. Run a real OpenClaw turn
+5. Run `npx vibeusage sync --from-openclaw`
+
+### Source confirmation
+
+OpenClaw (seen in 2026.9.5) asks for confirmation before installing any plugin from outside ClawHub, and cancels when there is no terminal to ask in. `init` runs OpenClaw without a terminal and never confirms for you. It finishes everything else and prints the command to run:
+
+```bash
+openclaw plugins install --link ~/.vibeusage/tracker/openclaw-plugin/openclaw-session-sync --force
+```
+
+- Review the plugin directory first. `--force` confirms the source and allows replacing an installed plugin with the same id.
+- OpenClaw may then ask you to accept the plugin's capabilities. Answer `y` to install it.
+- Run `npx vibeusage init` again. It sees the linked plugin, skips the install, and grants the conversation hook access that the plugin needs.
 
 ## Validation status
 
