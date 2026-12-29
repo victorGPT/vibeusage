@@ -4,7 +4,11 @@
 const assert = require("node:assert/strict");
 const { loadEdgeFunction } = require("../lib/load-edge-function.cjs");
 const { createTestUserJwt } = require("./_lib/test-user-jwt.cjs");
-const { getDefaultPricingProfile } = require("../../insforge-src/shared/pricing");
+require("../../insforge-src/shared/runtime-primitives-core.mjs");
+require("../../insforge-src/shared/usage-model-core.mjs");
+require("../../insforge-src/shared/env-core.mjs");
+require("../../insforge-src/shared/pricing-core.mjs");
+const { getDefaultPricingProfile } = globalThis.__vibeusagePricingCore;
 
 const ROWS = [
   {

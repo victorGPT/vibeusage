@@ -5,7 +5,7 @@ const {
   buildPublicShareToken,
   getPublicVisibilityState,
   setPublicVisibilityState,
-} = require('../insforge-src/shared/public-visibility');
+} = require('../insforge-src/functions-esm/shared/public-visibility.js');
 
 function makeEdgeClient({ userId, state, upsertSupported = true }) {
   return {

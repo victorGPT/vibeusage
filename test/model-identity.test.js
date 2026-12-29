@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
+require("../insforge-src/shared/usage-model-core.mjs");
 const {
   normalizeUsageModelKey,
   buildIdentityMap,
@@ -9,7 +10,7 @@ const {
   resolveUsageTimelineContext,
   resolveUsageModelsForCanonical,
   matchesCanonicalModelAtDate,
-} = require("../insforge-src/shared/model-identity");
+} = globalThis.__vibeusageUsageModelCore;
 
 test("normalizeUsageModelKey lowercases and trims", () => {
   assert.equal(normalizeUsageModelKey(" GPT-4o "), "gpt-4o");

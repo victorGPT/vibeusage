@@ -33,10 +33,10 @@ test("usage pagination uses deterministic ordering", () => {
   const aggregateEndpointFinishCall = "finishAggregateUsageRequest(";
 
   assert.ok(
-    normalize(readFile("insforge-src/shared/usage-rollup-core.js")).includes(rollupOrder),
+    normalize(readFile("insforge-src/shared/usage-rollup-core.mjs")).includes(rollupOrder),
   );
   assert.ok(
-    normalize(readFile("insforge-src/shared/usage-hourly-query-core.js")).includes(hourlyOrder),
+    normalize(readFile("insforge-src/shared/usage-hourly-query-core.mjs")).includes(hourlyOrder),
   );
   assert.equal(
     countOccurrences(
@@ -81,21 +81,6 @@ test("usage pagination uses deterministic ordering", () => {
     1,
   );
   assert.ok(
-    normalize(readFile("insforge-src/shared/db/usage-hourly.js")).includes(
-      "require('../usage-hourly-query-core')",
-    ),
-  );
-  assert.ok(
-    normalize(readFile("insforge-src/shared/db/usage-hourly.js")).includes(
-      "forEachHourlyUsagePage:usageHourlyQueryCore.forEachHourlyUsagePage",
-    ),
-  );
-  assert.ok(
-    normalize(readFile("insforge-src/shared/db/usage-hourly.js")).includes(
-      "DETAILED_HOURLY_USAGE_SELECT:usageHourlyQueryCore.DETAILED_HOURLY_USAGE_SELECT",
-    ),
-  );
-  assert.ok(
     normalize(readFile("insforge-src/functions-esm/shared/db/usage-hourly.js")).includes(
       "import'../../../shared/usage-hourly-query-core.mjs'",
     ),
@@ -111,22 +96,22 @@ test("usage pagination uses deterministic ordering", () => {
     ),
   );
   assert.ok(
-    normalize(readFile("insforge-src/shared/usage-aggregate-collector-core.js")).includes(
+    normalize(readFile("insforge-src/shared/usage-aggregate-collector-core.mjs")).includes(
       "const{DETAILED_HOURLY_USAGE_SELECT,forEachHourlyUsagePage}=usageHourlyQueryCore",
     ),
   );
   assert.ok(
-    normalize(readFile("insforge-src/shared/usage-row-collector-core.js")).includes(
+    normalize(readFile("insforge-src/shared/usage-row-collector-core.mjs")).includes(
       "select:select||usageHourlyQueryCore.DETAILED_HOURLY_USAGE_SELECT",
     ),
   );
   assert.ok(
-    normalize(readFile("insforge-src/shared/usage-aggregate-collector-core.js")).includes(
+    normalize(readFile("insforge-src/shared/usage-aggregate-collector-core.mjs")).includes(
       "asyncfunctioncollectAggregateUsageRange(",
     ),
   );
   assert.ok(
-    normalize(readFile("insforge-src/shared/usage-aggregate-request-core.js")).includes(
+    normalize(readFile("insforge-src/shared/usage-aggregate-request-core.mjs")).includes(
       "asyncfunctionresolveAggregateUsageRequestContext(",
     ),
   );
@@ -169,7 +154,7 @@ test("usage pagination uses deterministic ordering", () => {
     1,
   );
   assert.ok(
-    normalize(readFile("insforge-src/shared/usage-row-collector-core.js")).includes(
+    normalize(readFile("insforge-src/shared/usage-row-collector-core.mjs")).includes(
       "asyncfunctioncollectHourlyUsageRows(",
     ),
   );
@@ -180,7 +165,7 @@ test("usage pagination uses deterministic ordering", () => {
   );
   assert.equal(
     countOccurrences(
-      normalize(readFile("insforge-src/shared/usage-pricing-core.js")),
+      normalize(readFile("insforge-src/shared/usage-pricing-core.mjs")),
       aggregateCollectorCall,
     ),
     0,

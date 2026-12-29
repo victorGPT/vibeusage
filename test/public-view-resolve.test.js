@@ -76,7 +76,7 @@ test("resolvePublicView requires leaderboard_public enabled", async () => {
   const original = globalThis.createClient;
   globalThis.createClient = makeClient({ leaderboardPublic: false });
   try {
-    const { resolvePublicView } = require("../insforge-src/shared/public-view");
+    const { resolvePublicView } = require("../insforge-src/functions-esm/shared/public-view.js");
     const res = await resolvePublicView({
       baseUrl: BASE_URL,
       shareToken: "pv1-11111111-2222-3333-4444-555555555555",
@@ -93,7 +93,7 @@ test("resolvePublicView succeeds when leaderboard_public is true", async () => {
   const original = globalThis.createClient;
   globalThis.createClient = makeClient({ leaderboardPublic: true });
   try {
-    const { resolvePublicView } = require("../insforge-src/shared/public-view");
+    const { resolvePublicView } = require("../insforge-src/functions-esm/shared/public-view.js");
     const res = await resolvePublicView({
       baseUrl: BASE_URL,
       shareToken: "pv1-11111111-2222-3333-4444-555555555555",
@@ -157,7 +157,7 @@ test("resolvePublicView accepts pv1 user token when link is active", async () =>
   };
 
   try {
-    const { resolvePublicView } = require("../insforge-src/shared/public-view");
+    const { resolvePublicView } = require("../insforge-src/functions-esm/shared/public-view.js");
     const res = await resolvePublicView({
       baseUrl: BASE_URL,
       shareToken: `pv1-${targetUserId}`,
