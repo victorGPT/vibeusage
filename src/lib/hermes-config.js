@@ -155,6 +155,20 @@ async function removeHermesPlugin({ home = os.homedir(), env = process.env, trac
   const paths = resolveHermesPluginPaths({ home, env, trackerDir });
   const hadPluginDir = await pathExists(paths.pluginDir);
 
+  // A file missing here means an interrupted install, which is still ours to clean up. A file without
+  // our marker belongs to the user, and so does the allow-list entry that loads it.
+  for (const filePath of [paths.pluginYamlPath, paths.pluginInitPath]) {
+    const text = await fs.readFile(filePath, "utf8").catch(() => null);
+    if (text !== null && !hasHermesPluginMarker(text)) {
+      return {
+        removed: false,
+        skippedReason: "unexpected-content",
+        enabledChanged: false,
+        ...paths,
+      };
+    }
+  }
+
   // Always try to clean up the allow-list entry, even if the plugin dir is
   // already gone — config.yaml could otherwise be left referencing a plugin
   // that no longer exists.
@@ -171,18 +185,6 @@ async function removeHermesPlugin({ home = os.homedir(), env = process.env, trac
     return {
       removed: enabledChanged,
       skippedReason: enabledChanged ? null : "plugin-missing",
-      enabledChanged,
-      ...paths,
-    };
-  }
-
-  const yamlText = await fs.readFile(paths.pluginYamlPath, "utf8").catch(() => null);
-  const initText = await fs.readFile(paths.pluginInitPath, "utf8").catch(() => null);
-  const markerPresent = hasHermesPluginMarker(yamlText) && hasHermesPluginMarker(initText);
-  if (!markerPresent) {
-    return {
-      removed: false,
-      skippedReason: "unexpected-content",
       enabledChanged,
       ...paths,
     };

@@ -1,9 +1,9 @@
 const {
-  isGeminiHookConfigured,
+  probeGeminiHook,
   upsertGeminiHook,
   removeGeminiHook,
 } = require("../gemini-config");
-const { isDir, isFile } = require("./utils");
+const { isDir } = require("./utils");
 
 module.exports = {
   name: "gemini",
@@ -14,10 +14,13 @@ module.exports = {
     if (!hasConfigDir) {
       return baseProbe(this, { status: "not_installed", detail: "Config not found" });
     }
-    const configured = await isGeminiHookConfigured({
+    const { readable, configured } = await probeGeminiHook({
       settingsPath: ctx.gemini.settingsPath,
       hookCommand: ctx.gemini.hookCommand,
     });
+    if (!readable) {
+      return baseProbe(this, { status: "unreadable", detail: "settings.json unreadable" });
+    }
     return baseProbe(this, {
       status: configured ? "ready" : "drifted",
       detail: configured ? "Hooks installed" : "Run vibeusage init to reconcile hooks",
@@ -30,8 +33,10 @@ module.exports = {
     }
     const result = await upsertGeminiHook({
       settingsPath: ctx.gemini.settingsPath,
+      originalPath: ctx.gemini.originalPath,
       hookCommand: ctx.gemini.hookCommand,
     });
+    if (result.skippedReason === "settings-unreadable") return unreadable(this);
     return action(
       this,
       result.changed ? "installed" : "set",
@@ -45,17 +50,14 @@ module.exports = {
     }
     const result = await removeGeminiHook({
       settingsPath: ctx.gemini.settingsPath,
+      originalPath: ctx.gemini.originalPath,
       hookCommand: ctx.gemini.hookCommand,
     });
+    if (result.skippedReason === "settings-unreadable") return unreadable(this);
     if (result.removed) {
       return action(this, "removed", true, ctx.gemini.settingsPath);
     }
-    if (result.skippedReason === "hook-missing") {
-      return action(this, "unchanged", false, "no change", {
-        skippedReason: result.skippedReason,
-      });
-    }
-    return action(this, "skipped", false, "settings.json not found");
+    return action(this, "unchanged", false, "no change", { skippedReason: result.skippedReason });
   },
   renderStatusValue(probe) {
     if (probe.status === "ready") return "set";
@@ -63,6 +65,12 @@ module.exports = {
     return probe.status;
   },
 };
+
+function unreadable(descriptor) {
+  return action(descriptor, "skipped", false, "settings.json unreadable", {
+    skippedReason: "unexpected-content",
+  });
+}
 
 function baseProbe(descriptor, values) {
   return {

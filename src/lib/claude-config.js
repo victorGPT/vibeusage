@@ -1,39 +1,7 @@
-const fs = require("node:fs/promises");
-const path = require("node:path");
-
-const { ensureDir, readJson, writeJson } = require("./fs");
+const { readJson } = require("./fs");
+const { writeUserJson } = require("./user-config");
 
 const DEFAULT_EVENTS = ["Stop", "SessionEnd"];
-
-async function upsertClaudeHook({ settingsPath, hookCommand, events = DEFAULT_EVENTS }) {
-  const existing = await readJson(settingsPath);
-  const settings = normalizeSettings(existing);
-  const hooks = normalizeHooks(settings.hooks);
-  const targetEvents = normalizeEvents(events);
-  let changed = false;
-  const nextHooks = { ...hooks };
-
-  for (const event of targetEvents) {
-    const entries = normalizeEntries(nextHooks[event]);
-    const normalized = normalizeEntriesForCommand(entries, hookCommand);
-    if (normalized.changed) {
-      nextHooks[event] = normalized.entries;
-      changed = true;
-      continue;
-    }
-
-    if (hasHook(entries, hookCommand)) continue;
-
-    nextHooks[event] = entries.concat([{ hooks: [{ type: "command", command: hookCommand }] }]);
-    changed = true;
-  }
-
-  if (!changed) return { changed: false, backupPath: null };
-
-  const nextSettings = { ...settings, hooks: nextHooks };
-  const backupPath = await writeClaudeSettings({ settingsPath, settings: nextSettings });
-  return { changed: true, backupPath };
-}
 
 async function removeClaudeHook({ settingsPath, hookCommand, events = DEFAULT_EVENTS }) {
   const existing = await readJson(settingsPath);
@@ -65,13 +33,8 @@ async function removeClaudeHook({ settingsPath, hookCommand, events = DEFAULT_EV
   if (Object.keys(nextHooks).length > 0) nextSettings.hooks = nextHooks;
   else delete nextSettings.hooks;
 
-  const backupPath = await writeClaudeSettings({ settingsPath, settings: nextSettings });
+  const backupPath = await writeUserJson(settingsPath, nextSettings);
   return { removed: true, skippedReason: null, backupPath };
-}
-
-async function isClaudeHookConfigured({ settingsPath, hookCommand, events = DEFAULT_EVENTS }) {
-  const probe = await probeClaudeHook({ settingsPath, hookCommand, events });
-  return probe.configured;
 }
 
 async function probeClaudeHook({ settingsPath, hookCommand, events = DEFAULT_EVENTS }) {
@@ -167,35 +130,6 @@ function stripHookFromEntry(entry, hookCommand) {
   return { entry: { ...entry, hooks: nextHooks }, removed: true };
 }
 
-function normalizeEntriesForCommand(entries, hookCommand) {
-  let changed = false;
-  const nextEntries = entries.map((entry) => {
-    if (!entry || typeof entry !== "object") return entry;
-    if (entry.command && commandsEqual(entry.command, hookCommand)) {
-      if (entry.type !== "command") {
-        changed = true;
-        return { ...entry, type: "command" };
-      }
-      return entry;
-    }
-    if (!Array.isArray(entry.hooks)) return entry;
-    let hooksChanged = false;
-    const nextHooks = entry.hooks.map((hook) => {
-      if (hook && commandsEqual(hook.command, hookCommand)) {
-        if (hook.type !== "command") {
-          hooksChanged = true;
-          return { ...hook, type: "command" };
-        }
-      }
-      return hook;
-    });
-    if (!hooksChanged) return entry;
-    changed = true;
-    return { ...entry, hooks: nextHooks };
-  });
-  return { entries: nextEntries, changed };
-}
-
 function commandsEqual(a, b) {
   const left = normalizeCommand(a);
   const right = normalizeCommand(b);
@@ -259,27 +193,9 @@ function splitShellCommand(raw) {
   return parts.length > 0 ? parts : null;
 }
 
-async function writeClaudeSettings({ settingsPath, settings }) {
-  await ensureDir(path.dirname(settingsPath));
-  let backupPath = null;
-  try {
-    const st = await fs.stat(settingsPath);
-    if (st && st.isFile()) {
-      backupPath = `${settingsPath}.bak.${new Date().toISOString().replace(/[:.]/g, "-")}`;
-      await fs.copyFile(settingsPath, backupPath);
-    }
-  } catch (_e) {
-    // Ignore missing file.
-  }
-  await writeJson(settingsPath, settings);
-  return backupPath;
-}
-
 module.exports = {
   DEFAULT_EVENTS,
-  upsertClaudeHook,
   removeClaudeHook,
-  isClaudeHookConfigured,
   probeClaudeHook,
   buildClaudeHookCommand,
 };

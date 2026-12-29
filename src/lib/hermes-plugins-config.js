@@ -21,7 +21,7 @@
  *     all of that.
  *   - All operations are idempotent. An already-enabled plugin stays as-is and
  *     the function reports `changed: false`.
- *   - The file is written atomically via writeFileAtomic to avoid leaving the
+ *   - The file is written atomically via writeUserConfig to avoid leaving the
  *     user with a half-written config.yaml on crash.
  */
 
@@ -30,7 +30,7 @@ const path = require("node:path");
 const fs = require("node:fs/promises");
 
 const YAML = require("yaml");
-const { writeFileAtomic } = require("./fs");
+const { writeUserConfig } = require("./user-config");
 
 const HERMES_CONFIG_FILENAME = "config.yaml";
 
@@ -38,6 +38,12 @@ function resolveHermesConfigPath({ home = os.homedir(), env = process.env } = {}
   const explicit = typeof env.HERMES_HOME === "string" ? env.HERMES_HOME.trim() : "";
   const hermesHome = explicit ? path.resolve(explicit) : path.join(home, ".hermes");
   return path.join(hermesHome, HERMES_CONFIG_FILENAME);
+}
+
+// Every scalar stays the text the user wrote. The default schema reads numbers as doubles and would
+// write `1234567890123456789` back as `1234567890123456800` and `0777` as `777`.
+function parseConfig(raw) {
+  return YAML.parseDocument(raw, { schema: "failsafe" });
 }
 
 /**
@@ -72,7 +78,7 @@ async function probeEnabledPlugin({ home, env, name } = {}) {
 
   let doc;
   try {
-    doc = YAML.parseDocument(raw);
+    doc = parseConfig(raw);
   } catch (err) {
     return {
       state: "config-unreadable",
@@ -127,7 +133,7 @@ async function addEnabledPlugin({ home, env, name } = {}) {
     }
   }
 
-  const doc = raw ? YAML.parseDocument(raw) : new YAML.Document({});
+  const doc = raw ? parseConfig(raw) : new YAML.Document({});
   if (doc.errors && doc.errors.length > 0) {
     const err = new Error(`config.yaml has YAML errors: ${doc.errors[0].message}`);
     err.code = "HERMES_CONFIG_INVALID";
@@ -174,8 +180,7 @@ async function addEnabledPlugin({ home, env, name } = {}) {
   }
   enabledNode.add(name);
 
-  const out = String(doc);
-  await writeFileAtomic(configPath, out);
+  await writeUserConfig(configPath, doc.toString({ lineWidth: 0 }));
 
   return {
     changed: true,
@@ -207,7 +212,7 @@ async function removeEnabledPlugin({ home, env, name } = {}) {
     throw err;
   }
 
-  const doc = YAML.parseDocument(raw);
+  const doc = parseConfig(raw);
   if (doc.errors && doc.errors.length > 0) {
     const err = new Error(`config.yaml has YAML errors: ${doc.errors[0].message}`);
     err.code = "HERMES_CONFIG_INVALID";
@@ -243,18 +248,22 @@ async function removeEnabledPlugin({ home, env, name } = {}) {
 
   enabledNode.delete(foundIndex);
 
-  // Clean up empty containers so we don't leave noise in user config.
-  if (enabledNode.items.length === 0) {
+  // Clean up empty containers so we don't leave noise in user config, unless the user commented them.
+  if (enabledNode.items.length === 0 && !hasComment(pluginsNode, "enabled")) {
     pluginsNode.delete("enabled");
   }
-  if (pluginsNode.items.length === 0) {
+  if (pluginsNode.items.length === 0 && !hasComment(doc.contents, "plugins")) {
     doc.delete("plugins");
   }
 
-  const out = String(doc);
-  await writeFileAtomic(configPath, out);
+  await writeUserConfig(configPath, doc.toString({ lineWidth: 0 }));
 
   return { changed: true, configPath, wasEnabled: true };
+}
+
+function hasComment(map, key) {
+  const pair = map.items.find((item) => item.key?.value === key || item.key === key);
+  return [pair?.key, pair?.value].some((node) => Boolean(node?.commentBefore || node?.comment));
 }
 
 module.exports = {
