@@ -97,7 +97,7 @@ test("init emits local report then auth transition and success url", async () =>
     assert.ok(clean.includes("View your stats at: https://dashboard.example"));
     assert.ok(!clean.includes("Device ID:"), "expected no device id");
     assert.ok(
-      !clean.includes("VibeScore is now running in the background."),
+      !clean.includes("is now running in the background."),
       "expected background line removed",
     );
   } finally {

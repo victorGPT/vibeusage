@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The CLI no longer calls itself VibeScore.** The `init` welcome text and the browser page shown after login now say VibeUsage.
+
 ## [0.8.3] - 2026-12-29
 
 After upgrading, run `npx --yes vibeusage@0.8.3 init` once. Background syncs run from a local copy of the CLI that only `init` refreshes.
