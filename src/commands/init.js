@@ -184,7 +184,7 @@ function renderWelcome() {
     [
       ASCII_LOGO,
       "",
-      `${BOLD}Welcome to VibeScore CLI${RESET}`,
+      `${BOLD}Welcome to VibeUsage CLI${RESET}`,
       DIVIDER,
       `${CYAN}Privacy First: Your content stays local. We only upload token counts and minimal metadata, never prompts or responses.${RESET}`,
       DIVIDER,
@@ -192,7 +192,7 @@ function renderWelcome() {
       "This tool will:",
       "  - Analyze your local AI CLI configurations (Codex, Every Code, Claude Code, Gemini, Antigravity, Kimi, Kimi Code, Hermes, OpenCode, OpenClaw)",
       "  - Set up lightweight hooks to track your flow state",
-      "  - Link your device to your VibeScore account",
+      "  - Link your device to your VibeUsage account",
       "",
       "(Nothing will be changed until you confirm below)",
       "",
