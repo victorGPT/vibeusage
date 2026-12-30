@@ -27,6 +27,7 @@ test("browser auth callback redirects to dashboard when available", async () => 
   const callback = await waitForCallback();
   assert.equal(callback.accessToken, "test-token");
   assert.equal(callback.userId, "user-1");
+  assert.match(await res.text(), /<title>VibeUsage<\/title>/);
 });
 
 test("browser auth uses dashboard url as login entry when configured", async () => {
@@ -56,7 +57,7 @@ test("browser auth uses dashboard url as login entry when configured", async () 
   }
 });
 
-test("browser auth callback stays on success page when dashboard is missing", async () => {
+test("browser auth callback rejects a missing token, then stays on success page without a dashboard", async () => {
   const { authUrl, waitForCallback } = await beginBrowserAuth({
     baseUrl: "https://example.invalid",
     timeoutMs: 2000,
@@ -69,6 +70,12 @@ test("browser auth callback stays on success page when dashboard is missing", as
   assert.ok(redirectParam, "expected redirect param on authUrl");
 
   const callbackUrl = new URL(redirectParam);
+
+  const failed = await fetch(callbackUrl.toString(), { redirect: "manual" });
+  assert.equal(failed.status, 400);
+  assert.match(failed.headers.get("content-type"), /^text\/plain/);
+  assert.equal(await failed.text(), "Missing access_token.\n");
+
   callbackUrl.searchParams.set("access_token", "test-token");
   callbackUrl.searchParams.set("user_id", "user-2");
 
@@ -79,4 +86,5 @@ test("browser auth callback stays on success page when dashboard is missing", as
   const callback = await waitForCallback();
   assert.equal(callback.accessToken, "test-token");
   assert.equal(callback.userId, "user-2");
+  assert.match(await res.text(), /<title>VibeUsage<\/title>/);
 });

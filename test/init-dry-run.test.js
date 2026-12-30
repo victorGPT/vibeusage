@@ -40,6 +40,9 @@ test("dry-run preview reports opencode install when config is missing", async ()
     ]);
 
     const clean = stripAnsi(output);
+    assert.match(clean, /Welcome to VibeUsage CLI/);
+    assert.match(clean, /your VibeUsage account/);
+    assert.doesNotMatch(clean, /vibescore/i);
     assert.match(clean, /OpenCode Plugin/);
     assert.match(clean, /\[Will install plugin\]/);
 
